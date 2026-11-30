@@ -15,6 +15,7 @@
   import GrabDialog from './lib/components/GrabDialog.svelte';
   import HfDialog from './lib/components/HfDialog.svelte';
   import ReviewDialog from './lib/components/ReviewDialog.svelte';
+  import PasswordDialog from './lib/components/PasswordDialog.svelte';
   import Banners from './lib/components/Banners.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import ContextMenu from './lib/components/ContextMenu.svelte';
@@ -206,6 +207,7 @@
   {#if ui.dialog?.kind === 'media'}{#key ui.dialog.url}<MediaDialog url={ui.dialog.url} referrer={ui.dialog.referrer} />{/key}{/if}
   {#if ui.dialog?.kind === 'grab'}<GrabDialog url={ui.dialog.url} />{/if}
   {#if ui.dialog?.kind === 'hf'}<HfDialog input={ui.dialog.input} />{/if}
+  {#if ui.dialog?.kind === 'password'}<PasswordDialog id={ui.dialog.id} wrong={ui.dialog.wrong} name={ui.dialog.name} />{/if}
   {#if ui.dialog?.kind === 'review'}{#key ui.dialog.id}<ReviewDialog id={ui.dialog.id} />{/key}{/if}
   <ContextMenu />
 {/if}

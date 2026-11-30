@@ -533,15 +533,20 @@
           </div>
         {/if}
         <h3>Archives</h3>
+        <p class="muted small">Haul extracts ZIP, 7z, RAR and tar (split archives and passwords too) with <button class="link" onclick={() => api.openLink('https://github.com/xevrion/hatchzip')}>HatchZip</button>'s engine. Extracting can be paused and continues where it stopped, even after a crash. What comes out is scanned like a download.</p>
         <div class="group">
-          <SettingRow title="Extract finished archives" description="zip, 7z and rar (multi-part too). Files go next to the archive, in a folder when there’s more than one.">
+          <SettingRow title="Extract finished archives" description="Files go next to the archive, in a folder when there's more than one. You can also extract any download with its Extract button.">
             <Switch checked={s.autoExtract} label="Auto-extract" onchange={(v) => set('autoExtract', v)} />
           </SettingRow>
-          {#if s.autoExtract}
-            <SettingRow title="Delete the archive after extracting" description="Only for direct downloads; torrents keep their archives so they can keep seeding.">
-              <Switch checked={s.deleteArchiveAfterExtract} label="Delete archive" onchange={(v) => set('deleteArchiveAfterExtract', v)} />
-            </SettingRow>
-          {/if}
+          <SettingRow title="Extract in place when space is short" description="When there isn't room for the archive and its files at once, Haul frees the archive as the files come out, so a 200 GB archive needs about 200 GB free instead of 400. Torrents you're seeding always keep their archive.">
+            <Switch checked={s.extractInPlace} label="Extract in place when space is short" onchange={(v) => set('extractInPlace', v)} />
+          </SettingRow>
+          <SettingRow title="Delete the archive after extracting" description="Direct and debrid downloads only (it's freed as it extracts, which also needs less space). Torrents keep their archives so they can keep seeding.">
+            <Switch checked={s.deleteArchiveAfterExtract} label="Delete archive" onchange={(v) => set('deleteArchiveAfterExtract', v)} />
+          </SettingRow>
+          <SettingRow title="“Extract with Haul” in the right-click menu" description="For archives anywhere on your PC (on Windows 11, under Show more options). They're checked for safety first, then extracted, and show in your list.">
+            <Switch checked={s.extractMenu} label="Extract with Haul in the right-click menu" onchange={(v) => api.setExtractMenu(v).then((x) => (app.settings = x)).catch((e) => toast(errorText(e), 'error'))} />
+          </SettingRow>
         </div>
 
       {:else if section.id === 'speed'}

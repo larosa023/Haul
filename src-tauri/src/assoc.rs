@@ -130,6 +130,25 @@ mod imp {
         unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as _, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
     }
 
+    const ARCHIVE_EXTS: &[&str] = &[".zip", ".7z", ".rar", ".tar", ".tgz", ".gz", ".001"];
+
+    /// "Extract with Haul" on archives' right-click menu (Windows 11: under "Show more options").
+    pub fn set_extract_menu(on: bool) -> std::io::Result<()> {
+        for ext in ARCHIVE_EXTS {
+            let key = format!(r"Software\Classes\SystemFileAssociations\{ext}\shell\HaulExtract");
+            if on {
+                let k = set_default(&key, "Extract with Haul")?;
+                k.set_value("MUIVerb", &"Extract with Haul")?;
+                k.set_value("Icon", &format!("\"{}\",0", exe()))?;
+                set_default(&format!(r"{key}\command"), &format!("\"{}\" --extract \"%1\"", exe()))?;
+            } else {
+                let _ = hkcu().delete_subkey_all(&key);
+            }
+        }
+        refresh_shell();
+        Ok(())
+    }
+
     pub fn set_startup(on: bool) -> std::io::Result<()> {
         let (k, _) = hkcu().create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")?;
         if on {
@@ -182,6 +201,9 @@ mod imp {
         HandlerState::default()
     }
     pub fn set_startup(_on: bool) -> std::io::Result<()> {
+        Ok(())
+    }
+    pub fn set_extract_menu(_on: bool) -> std::io::Result<()> {
         Ok(())
     }
     pub fn accent_color() -> Option<String> {

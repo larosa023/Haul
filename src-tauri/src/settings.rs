@@ -112,6 +112,10 @@ pub struct Settings {
     pub rules: Vec<Rule>,
     pub auto_extract: bool,
     pub delete_archive_after_extract: bool,
+    /// Extract in place (freeing the archive as it goes) when there isn't room for both.
+    pub extract_in_place: bool,
+    /// "Extract with Haul" in the right-click menu of archives.
+    pub extract_menu: bool,
 
     // Speed (KB/s, 0 = unlimited)
     pub down_limit: u32,
@@ -254,6 +258,8 @@ impl Default for Settings {
             rules: default_rules(),
             auto_extract: false,
             delete_archive_after_extract: false,
+            extract_in_place: true,
+            extract_menu: false,
             down_limit: 0,
             up_limit: 0,
             alt_down_limit: 2048,

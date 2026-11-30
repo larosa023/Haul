@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+**Built-in extractor, with HatchZip's engine**
+
+- Haul now extracts archives itself with [HatchZip](https://github.com/xevrion/hatchzip)'s engine: ZIP (ZIP64 too), 7z, RAR (all versions, multi-part), tar and .tar.gz, split archives (.001), and password-protected archives. No WinRAR or 7-Zip needed.
+- **Extract in place when space is short**: if there isn't room for the archive and its files at once, Haul frees the archive as the files come out, so a 200 GB archive needs about 200 GB free instead of 400. Before starting, it checks the extraction will fit and always leaves 2 GB free. Torrents you're seeding always keep their archive.
+- Progress in the list and the details panel (with how much is done), **Pause**, and **Continue** from where it stopped, even after a crash or power cut. Files are checked against their CRC as they come out, and paths that would escape the folder are refused.
+- An **Extract** button (and right-click menu item) for any finished download, whether or not auto-extract is on.
+- Password-protected archives ask for the password in Haul (it isn't saved); nothing is touched until the password is confirmed.
+- Files that come out are marked as from the internet and scanned like a download, and held for review if something's flagged.
+- Optional **"Extract with Haul"** in Windows' right-click menu for .zip, .7z, .rar, .tar, .tgz and .001 files anywhere on your PC: the archive shows in your list, is checked for safety first, then extracted. Settings → Sorting → Archives.
+
 ## 0.5.1
 
 - Torrent search: with debrid torrents set to **Always**, the **Get** button now goes through your debrid service (it downloaded the torrent directly; only the small cloud button used debrid). With **Ask each time** you still get both buttons.

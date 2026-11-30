@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 mod assoc;
 mod bridge;
 mod clipboard;
@@ -365,6 +366,9 @@ pub fn run() {
             commands::rescan,
             commands::set_vt_key,
             commands::set_mb_key,
+            commands::extract_now,
+            commands::extract_stop,
+            commands::set_extract_menu,
             commands::safety_cancel,
             commands::safety_release,
             commands::safety_export,

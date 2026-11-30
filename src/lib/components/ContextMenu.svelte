@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api } from '../api';
-  import { ui, selection, selectedItems, refreshOrder, toast, errorText } from '../state.svelte';
+  import { ui, selection, selectedItems, refreshOrder, toast, errorText, extractNow } from '../state.svelte';
 
   let pos: { x: number; y: number } | null = $state(null);
   let el: HTMLDivElement | undefined = $state();
@@ -59,6 +59,9 @@
     {#if one}
       <button role="menuitem" disabled={!(one.status === 'completed' || one.status === 'seeding')} onclick={() => act(() => api.open(one.id))}><Icon name="open" size={15} />Open</button>
       <button role="menuitem" onclick={() => act(() => api.reveal(one.id))}><Icon name="folder" size={15} />Show in folder</button>
+      {#if (one.status === 'completed' || one.status === 'seeding') && !one.held && (one.kind === 'torrent' || /\.(zip|7z|rar|tar|tgz|gz|001)$/i.test(one.fileName || one.name))}
+        <button role="menuitem" disabled={!!one.extracting} onclick={() => act(() => extractNow(one.id))}><Icon name="archive" size={15} />{one.extractState === 'paused' ? 'Continue extracting' : 'Extract'}</button>
+      {/if}
       <hr />
     {/if}
     <button role="menuitem" onclick={() => act(() => api.resume(ids()))}><Icon name="play" size={15} />Resume</button>

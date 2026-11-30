@@ -172,6 +172,25 @@ pub async fn rescan(id: u64) -> R<crate::safety::Report> {
         .map_err(|e| e.to_string())?
 }
 
+/// Extracts a finished download's archives now (or continues a paused extraction).
+#[tauri::command]
+pub fn extract_now(id: u64, password: Option<String>) -> R<()> {
+    engine::extract_now(id, password.filter(|p| !p.is_empty()))
+}
+
+/// Pauses a running extraction; it continues from there next time.
+#[tauri::command]
+pub fn extract_stop(id: u64) -> bool {
+    crate::extract::stop(id)
+}
+
+/// Adds or removes "Extract with Haul" in the right-click menu of archives.
+#[tauri::command]
+pub fn set_extract_menu(on: bool) -> R<Settings> {
+    assoc::set_extract_menu(on).map_err(|e| format!("Couldn't change the right-click menu: {e}"))?;
+    Ok(settings::update(|s| s.extract_menu = on))
+}
+
 /// Stops a running safety scan (what was checked so far is kept, marked as partly scanned).
 #[tauri::command]
 pub fn safety_cancel(id: u64) -> bool {
@@ -792,6 +811,14 @@ pub fn handle_args(args: Vec<String>) {
                 return;
             }
             "--show" => show = true,
+            "--extract" => {
+                if let Some(p) = iter.next() {
+                    show = true;
+                    if let Err(e) = engine::add_local_archive(std::path::Path::new(&p)) {
+                        engine::toast(e, "error");
+                    }
+                }
+            }
             other if other.starts_with('-') => {}
             other => {
                 let other = other.to_string();

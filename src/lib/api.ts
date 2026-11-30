@@ -49,6 +49,12 @@ export interface Item {
   held: boolean;
   /** While a safety scan runs: [files checked, files in all]. */
   scanning: [number, number] | null;
+  /** Extraction: '' (not tried), running, paused, password, nospace, error or done. */
+  extractState: '' | 'running' | 'paused' | 'password' | 'nospace' | 'error' | 'done';
+  /** While extracting: [bytes done, bytes in all, freeing the archive as it goes]. */
+  extracting: [number, number, boolean] | null;
+  /** Added with "Extract with Haul" (a file already on the PC). */
+  local: boolean;
 }
 
 export interface SafetyFinding {
@@ -127,6 +133,8 @@ export interface Settings {
   rules: Rule[];
   autoExtract: boolean;
   deleteArchiveAfterExtract: boolean;
+  extractInPlace: boolean;
+  extractMenu: boolean;
   downLimit: number;
   upLimit: number;
   altDownLimit: number;
@@ -468,6 +476,9 @@ export const api = {
   setVtKey: (key: string) => call<Settings>('set_vt_key', { key }),
   setMbKey: (key: string) => call<Settings>('set_mb_key', { key }),
   safetyCancel: (id: number) => call<boolean>('safety_cancel', { id }),
+  extractNow: (id: number, password?: string) => call<void>('extract_now', { id, password: password ?? null }),
+  extractStop: (id: number) => call<boolean>('extract_stop', { id }),
+  setExtractMenu: (on: boolean) => call<Settings>('set_extract_menu', { on }),
   safetyRelease: (id: number) => call<void>('safety_release', { id }),
   safetyExport: (id: number) => call<string>('safety_export', { id }),
   defenderHealth: () => call<DefenderHealth>('defender_health'),
