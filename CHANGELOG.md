@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Torrent search: with debrid torrents set to **Always**, the **Get** button now goes through your debrid service (it downloaded the torrent directly; only the small cloud button used debrid). With **Ask each time** you still get both buttons.
+
 ## 0.5.0
 
 **Deeper security scans, and hold for review**

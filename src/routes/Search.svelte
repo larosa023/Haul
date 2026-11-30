@@ -163,8 +163,8 @@
             <span class="c-age">{age(h.published)}</span>
             <span class="c-act">
               {#if h.infoUrl}<button class="icon-btn" title="Open its page" onclick={() => api.openLink(h.infoUrl)}><Icon name="open" size={15} /></button>{/if}
-              {#if debrid}<button class="icon-btn" title="Download through {debridName(s.debridService)}" disabled={adding.has(h.link)} onclick={() => add(h, true)}><Icon name="cloud" size={15} /></button>{/if}
-              <button class="btn sm primary" disabled={adding.has(h.link)} onclick={() => add(h, debrid ? false : undefined)}>{#if adding.has(h.link)}<span class="spinner"></span>{:else}<Icon name="download" size={14} />{/if}Get</button>
+              {#if debrid && s.debridTorrents === 'ask'}<button class="icon-btn" title="Download through {debridName(s.debridService)}" disabled={adding.has(h.link)} onclick={() => add(h, true)}><Icon name="cloud" size={15} /></button>{/if}
+              <button class="btn sm primary" title={debrid && s.debridTorrents === 'always' ? `Download through ${debridName(s.debridService)}` : 'Download as a torrent'} disabled={adding.has(h.link)} onclick={() => add(h, debrid && s.debridTorrents === 'ask' ? false : undefined)}>{#if adding.has(h.link)}<span class="spinner"></span>{:else}<Icon name={debrid && s.debridTorrents === 'always' ? 'cloud' : 'download'} size={14} />{/if}Get</button>
             </span>
           </div>
         {/each}
