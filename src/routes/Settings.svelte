@@ -4,7 +4,7 @@
   import Icon from '../lib/components/Icon.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
   import Switch from '../lib/components/Switch.svelte';
-  import { api, isTauri, type Adapter, type DebridService, type DebridState, type MediaOptions, type ProwlarrStatus, type Rule, type Settings } from '../lib/api';
+  import { api, isTauri, type Adapter, type DebridService, type DebridState, type MediaOptions, type ProwlarrStatus, type DefenderHealth, type Rule, type Settings } from '../lib/api';
   import { app, ui, saveSettings, toast, errorText } from '../lib/state.svelte';
   import { THEMES, ACCENT_SWATCHES, cssVars, effectiveTheme, resolveAccent, themeToJson, type ThemeDef } from '../lib/themecore.js';
   import { themes, allThemes, reloadThemes, findTheme } from '../lib/theme.svelte';
@@ -17,7 +17,7 @@
     { id: 'speed', label: 'Speed & schedule', icon: 'gauge', blurb: 'Limits, and slower speeds at set times' },
     { id: 'torrents', label: 'Torrents', icon: 'magnet', blurb: 'Seeding, peers, privacy and ports' },
     { id: 'network', label: 'Network adapter', icon: 'network', blurb: 'Keep torrents on your VPN' },
-    { id: 'safety', label: 'Safety', icon: 'shield', blurb: 'Safety scores, Windows Defender and VirusTotal' },
+    { id: 'safety', label: 'Safety', icon: 'shield', blurb: 'Deep scans, hold for review, Defender and fingerprint lookups' },
     { id: 'debrid', label: 'Debrid', icon: 'cloud', blurb: 'Real-Debrid, AllDebrid, Premiumize or TorBox' },
     { id: 'search', label: 'Torrent search', icon: 'search', blurb: 'Where Haul searches for torrents' },
     { id: 'browser', label: 'Browser', icon: 'puzzle', blurb: 'Send downloads from Chrome, Edge, Drift or Firefox' },
@@ -183,6 +183,31 @@
   }
 
   // ---- safety
+  let mbKey = $state('');
+  let mbBusy = $state(false);
+  async function saveMb(key: string) {
+    mbBusy = true;
+    try {
+      app.settings = await api.setMbKey(key);
+      mbKey = '';
+      toast(key ? 'MalwareBazaar connected' : 'MalwareBazaar key removed', 'success');
+    } catch (e) {
+      toast(errorText(e), 'error', 8000);
+    } finally {
+      mbBusy = false;
+    }
+  }
+  let defender = $state<DefenderHealth | null>(null);
+  $effect(() => {
+    if (ui.settingsTab === 'safety' && isTauri && !defender) void api.defenderHealth().then((h) => (defender = h)).catch(() => {});
+  });
+  const defenderText = $derived(
+    !defender ? 'Checking…'
+    : !defender.available ? 'Not available on this PC (another antivirus may be in charge). Haul still runs its own checks.'
+    : !defender.enabled ? 'Defender is turned off: downloads aren’t virus-scanned. Turn it on in Windows Security.'
+    : !defender.realtime ? `On, but real-time protection is off${defender.definitionsAge >= 0 ? ` · definitions ${defender.definitionsAge} day${defender.definitionsAge === 1 ? '' : 's'} old` : ''}`
+    : `On · real-time protection on${defender.definitionsAge >= 0 ? ` · definitions ${defender.definitionsAge} day${defender.definitionsAge === 1 ? '' : 's'} old${defender.definitionsAge > 7 ? ' (update Windows)' : ''}` : ''}`
+  );
   let vtKey = $state('');
   let vtBusy = $state(false);
   async function saveVt(key: string) {
@@ -646,18 +671,46 @@
         <p class="muted small">Adapters: <button class="link" onclick={() => api.adapters().then((a) => (adapters = a))}>refresh list</button></p>
 
       {:else if section.id === 'safety'}
-        <p class="muted small">Every link gets a safety score from <strong>A</strong> (looks safe) to <strong>F</strong> (likely dangerous) when you paste it, and again once the file has downloaded and been checked. Click a score to see the reasons.</p>
+        <p class="muted small">Every download gets a result (<strong>No threats found</strong>, <strong>Suspicious</strong>, <strong>Malicious</strong>, <strong>Unknown</strong> or <strong>Partly scanned</strong>) and a grade from <strong>A</strong> to <strong>F</strong>, with the reasons. Click it in the details panel to see every file that was checked.</p>
         <div class="group">
-          <SettingRow title="Check finished downloads" description="Looks at the file itself: does it match its name, is a program signed and by whom, what's inside archives. Dangerous files aren't auto-extracted, and you get a warning.">
+          <SettingRow title="Check finished downloads" description="Looks at the files themselves: do they match their names, are programs signed and by whom, what's inside archives, then Microsoft Defender scans them.">
             <Switch checked={s.safetyScan} label="Check finished downloads" onchange={(v) => set('safetyScan', v)} />
           </SettingRow>
-          <SettingRow title="Scan with Windows Defender" description="Part of the check. If Defender finds something it quarantines it, as usual.">
-            <Switch checked={s.safetyDefender} label="Scan with Windows Defender" onchange={(v) => set('safetyDefender', v)} />
+          <SettingRow title="Thorough scan" description="Every program, script and archive in a download gets its own check, torrents included: scripts are read for known tricks, archives are opened (archives inside archives too), files are checked again after extracting, and programs are looked up by fingerprint below. Ordinary files like videos only get the quick check.">
+            <Switch checked={s.safetyThorough} label="Thorough scan" onchange={(v) => set('safetyThorough', v)} />
           </SettingRow>
-          <SettingRow title="Mark downloads as from the internet" description="Like browsers do, so Windows SmartScreen checks programs and Office opens documents in Protected View.">
+          <SettingRow title="Hold flagged downloads for review" description="When something is suspicious or malicious, Haul pauses that download before extracting, opening or seeding it and shows you what it found, with links to look each file up. You choose Continue or Delete. Nothing is deleted without you.">
+            <Switch checked={s.safetyHold} label="Hold flagged downloads for review" onchange={(v) => set('safetyHold', v)} />
+          </SettingRow>
+          <SettingRow title="Files checked at once" description="More is faster on SSDs; fewer is gentler on hard drives.">
+            <select class="select" value={String(s.safetyThreads)} onchange={(e) => set('safetyThreads', Number(e.currentTarget.value))}>
+              {#each [1, 2, 4, 8] as n (n)}<option value={String(n)}>{n}</option>{/each}
+            </select>
+          </SettingRow>
+        </div>
+        <h3>Microsoft Defender</h3>
+        <div class="group">
+          <SettingRow title="Scan with Microsoft Defender" description={defenderText}>
+            <Switch checked={s.safetyDefender} label="Scan with Microsoft Defender" onchange={(v) => set('safetyDefender', v)} />
+          </SettingRow>
+          <SettingRow title="Mark downloads as from the internet" description="Like browsers do, files extracted from them included, so Windows SmartScreen checks programs and Office opens documents in Protected View.">
             <Switch checked={s.safetyMotw} label="Mark as from the internet" onchange={(v) => set('safetyMotw', v)} />
           </SettingRow>
-          <SettingRow title="VirusTotal (optional)" description={s.vtKey ? 'Connected. Finished files are looked up by their SHA-256; the file itself is never uploaded.' : 'Add a free API key from virustotal.com to see what 70+ antivirus engines say. Only the file’s SHA-256 is sent, never the file.'} wide>
+        </div>
+        <h3>Fingerprint lookups (optional)</h3>
+        <div class="group">
+          <SettingRow title="MalwareBazaar" description={s.mbKey ? 'Connected. Programs are checked against abuse.ch’s database of known malware by SHA-256 fingerprint.' : 'A free database of known malware from abuse.ch. Add a free Auth-Key to check programs against it. Only the SHA-256 fingerprint is sent, never the file.'} wide>
+            {#if s.mbKey}
+              <div class="pathrow"><span class="grow muted small">Key saved (encrypted for your Windows account)</span><button class="btn sm ghost" disabled={mbBusy} onclick={() => saveMb('')}>Remove</button></div>
+            {:else}
+              <div class="pathrow">
+                <input class="input mono" type="password" bind:value={mbKey} placeholder="MalwareBazaar Auth-Key" spellcheck="false" autocomplete="off" onkeydown={(e) => e.key === 'Enter' && mbKey.trim() && saveMb(mbKey)} />
+                <button class="btn" disabled={!mbKey.trim() || mbBusy} onclick={() => saveMb(mbKey)}>{#if mbBusy}<span class="spinner"></span>{/if}Connect</button>
+                <button class="btn ghost" onclick={() => api.openLink('https://auth.abuse.ch/')}>Get a key</button>
+              </div>
+            {/if}
+          </SettingRow>
+          <SettingRow title="VirusTotal" description={s.vtKey ? 'Connected. Programs and scripts are looked up by SHA-256 (up to 8 new ones per download, as the free plan allows 4 a minute; answers are remembered). Files are never uploaded.' : 'Add a free API key from virustotal.com to see what 70+ antivirus engines say. Only the SHA-256 fingerprint is sent, never the file.'} wide>
             {#if s.vtKey}
               <div class="pathrow"><span class="grow muted small">Key saved (encrypted for your Windows account)</span><button class="btn sm ghost" disabled={vtBusy} onclick={() => saveVt('')}>Remove</button></div>
             {:else}
@@ -669,7 +722,7 @@
             {/if}
           </SettingRow>
         </div>
-        <p class="faint small">A score is a guide, not a guarantee: a well-made threat can still look clean, and a safe tool can look unusual. When in doubt, don't run programs from sites you don't know.</p>
+        <p class="faint small">No scanner can promise a file is safe: a new threat can look clean, and a safe tool can look unusual (game cracks and mod tools often get flagged). Haul never runs downloads by itself, never uploads your files, and never deletes anything without asking.</p>
 
       {:else if section.id === 'debrid'}
         <div class="seg svcs" role="tablist" aria-label="Debrid service">

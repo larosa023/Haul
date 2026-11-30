@@ -141,6 +141,8 @@ pub struct Item {
 
     pub extracted: bool,
     pub notified: bool,
+    /// Flagged by the safety scan and paused until the user reviews it (Continue or Delete).
+    pub held: bool,
 
     // Live values (not meaningful across restarts)
     #[serde(skip)]
@@ -169,6 +171,11 @@ impl Item {
     /// Full path of a direct download's file.
     pub fn file_path(&self) -> std::path::PathBuf {
         std::path::Path::new(&self.save_dir).join(&self.file_name)
+    }
+
+    /// While a safety scan runs: files checked so far and in all.
+    fn scan_progress(&self) -> Option<[u64; 2]> {
+        crate::deepscan::running(self.id).map(|(d, t)| [d, t])
     }
 
     /// What's shown in the list (no segments, files or cookies).
@@ -211,6 +218,8 @@ impl Item {
             "debrid": !self.debrid_link.is_empty() || self.kind == Kind::Debrid,
             "media": self.media.as_ref().map(|m| m.label()).unwrap_or_default(),
             "safety": self.safety,
+            "held": self.held,
+            "scanning": self.scan_progress(),
         })
     }
 }

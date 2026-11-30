@@ -45,12 +45,35 @@ export interface Item {
   media: string;
   /** Safety score (of the link, then of the file once scanned). */
   safety: SafetyReport | null;
+  /** Flagged by the safety scan and paused until reviewed. */
+  held: boolean;
+  /** While a safety scan runs: [files checked, files in all]. */
+  scanning: [number, number] | null;
 }
 
 export interface SafetyFinding {
   level: 'good' | 'info' | 'warn' | 'bad';
   text: string;
   points: number;
+}
+
+export type Verdict = '' | 'clean' | 'suspicious' | 'malicious' | 'unknown' | 'partial' | 'failed';
+
+export interface ScanFile {
+  path: string;
+  size: number;
+  sha256: string;
+  kind: 'program' | 'script' | 'archive' | 'risky' | 'other';
+  signature: string;
+  signer: string;
+  verdict: 'clean' | 'suspicious' | 'malicious' | 'unknown';
+  findings: SafetyFinding[];
+}
+
+export interface Scanner {
+  name: string;
+  status: 'ok' | 'found' | 'failed' | 'partial' | 'skipped' | 'off';
+  detail: string;
 }
 
 export interface SafetyReport {
@@ -60,6 +83,21 @@ export interface SafetyReport {
   defender: string;
   findings: SafetyFinding[];
   checkedAt: number;
+  verdict: Verdict;
+  scanners: Scanner[];
+  files: ScanFile[];
+  filesTotal: number;
+  filesChecked: number;
+  durationMs: number;
+  sha256: string;
+  extracted: boolean;
+}
+
+export interface DefenderHealth {
+  available: boolean;
+  enabled: boolean;
+  realtime: boolean;
+  definitionsAge: number;
 }
 
 export interface Rule {
@@ -119,6 +157,10 @@ export interface Settings {
   safetyDefender: boolean;
   safetyMotw: boolean;
   vtKey: string;
+  mbKey: string;
+  safetyThorough: boolean;
+  safetyHold: boolean;
+  safetyThreads: number;
   bridgeEnabled: boolean;
   bridgePort: number;
   theme: string;
@@ -424,6 +466,11 @@ export const api = {
   toggleMini: () => call<void>('toggle_mini'),
   rescan: (id: number) => call<SafetyReport>('rescan', { id }),
   setVtKey: (key: string) => call<Settings>('set_vt_key', { key }),
+  setMbKey: (key: string) => call<Settings>('set_mb_key', { key }),
+  safetyCancel: (id: number) => call<boolean>('safety_cancel', { id }),
+  safetyRelease: (id: number) => call<void>('safety_release', { id }),
+  safetyExport: (id: number) => call<string>('safety_export', { id }),
+  defenderHealth: () => call<DefenderHealth>('defender_health'),
   showWindow: () => call<void>('show_window'),
   openDataFolder: () => call<void>('open_data_folder'),
   restartTorrents: () => call<void>('restart_torrents'),

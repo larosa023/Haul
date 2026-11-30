@@ -151,6 +151,14 @@ pub struct Settings {
     pub safety_motw: bool,
     /// Optional VirusTotal API key (sealed); only file hashes are looked up.
     pub vt_key: String,
+    /// MalwareBazaar (abuse.ch) key, sealed like the others.
+    pub mb_key: String,
+    /// Deep scan: every program, script and archive in a download, by hash and inside archives.
+    pub safety_thorough: bool,
+    /// Pause a flagged download before extracting, opening or seeding it, until the user decides.
+    pub safety_hold: bool,
+    /// Files checked at once.
+    pub safety_threads: u32,
     // Torrent search
     pub search_archive: bool,
     pub search_indexers: Vec<Indexer>,
@@ -268,6 +276,10 @@ impl Default for Settings {
             safety_defender: true,
             safety_motw: true,
             vt_key: String::new(),
+            mb_key: String::new(),
+            safety_thorough: true,
+            safety_hold: true,
+            safety_threads: 4,
             search_archive: true,
             search_indexers: Vec::new(),
             flaresolverr_auto: true,

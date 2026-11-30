@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api, type Item } from '../api';
-  import { app, ui, selection, visibleItems, selectOnly } from '../state.svelte';
+  import { app, ui, selection, visibleItems, selectOnly, openReview } from '../state.svelte';
   import { bytes, speed, eta, percent, statusLabel, linkKind } from '../format.js';
 
   const items = $derived(visibleItems());
@@ -146,7 +146,7 @@
                 <span class="title" title={it.name}>{it.name}</span>
                 {#if !compact}<span class="subline" class:errtext={it.status === 'error'} title={sub(it)}>{sub(it)}</span>{/if}
               </span>
-              {#if it.safety && (it.safety.stage === 'file' || it.safety.grade >= 'D')}<span class="sg g{it.safety.grade}" title="Safety {it.safety.grade} ({it.safety.score}/100): {it.safety.findings[0]?.text ?? ''}">{it.safety.grade}</span>{/if}
+              {#if it.held}<button class="hold" title="Held for review: click to see what was found" onclick={(e) => { e.stopPropagation(); openReview(it.id); }}><Icon name="shield" size={11} stroke={2.4} />Review</button>{:else if it.scanning}<span class="sg scan" title="Checking safety: {it.scanning[0]} of {it.scanning[1]} files"><span class="spinner"></span></span>{:else if it.safety && (it.safety.stage === 'file' || it.safety.grade >= 'D')}<span class="sg g{it.safety.grade}" class:flag={it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} title="Safety {it.safety.grade} ({it.safety.score}/100): {it.safety.findings[0]?.text ?? ''}">{it.safety.grade}</span>{/if}
               {#if it.priority > 0}<span class="chip pri" title="High priority">High</span>{/if}
               {#if it.limitDown || it.limitUp}<span class="lim" title="Has its own speed limit"><Icon name="gauge" size={13} /></span>{/if}
             </span>
@@ -203,7 +203,11 @@
   @keyframes indet { from { left: -30%; } to { left: 100%; } }
   .sg { flex-shrink: 0; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; display: grid; place-items: center; font: 700 11px var(--font-display); color: #fff; background: var(--ok); opacity: 0.9; }
   .sg.gC { background: var(--warn); color: #1a1300; }
-  .sg.gD, .sg.gF { background: var(--danger); }
+  .sg.gD, .sg.gF, .sg.flag { background: var(--danger); color: #fff; }
+  .sg.scan { background: var(--surface-strong); }
+  .sg.scan :global(.spinner) { width: 10px; height: 10px; }
+  .hold { flex-shrink: 0; display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px; border-radius: 99px; border: 0; font: 700 10.5px var(--font-ui, inherit); color: #fff; background: var(--danger); cursor: pointer; box-shadow: 0 0 10px color-mix(in srgb, var(--danger) 45%, transparent); }
+  .hold:hover { filter: brightness(1.1); }
   .c-speed.hot { color: var(--text); font-weight: 600; }
   .pct { width: 42px; text-align: right; font-size: 12px; color: var(--text-2); }
   .c-status { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }

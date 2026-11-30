@@ -12,6 +12,7 @@ type Dialog =
   | { kind: 'media'; url: string; referrer?: string }
   | { kind: 'grab'; url?: string }
   | { kind: 'hf'; input?: string }
+  | { kind: 'review'; id: number }
   | null;
 
 export const app = $state({
@@ -175,6 +176,7 @@ export function listenAll() {
     ui.dialog = { kind: 'media', url: r.url, referrer: r.referrer };
   });
   on<ToolsState>('tools', (t) => (app.tools = t));
+  on<number>('review', (id) => openReview(id));
   on<{ url: string }>('clipboard-link', ({ url }) => {
     if (!ui.dialog) ui.clipboard = url;
   });
@@ -182,6 +184,17 @@ export function listenAll() {
     ui.view = 'list';
     ui.dialog = { kind: 'add' };
   });
+}
+
+/** Shows the review of a download the safety scan held (or offers it if a dialog is open). */
+export function openReview(id: number) {
+  if (ui.dialog?.kind === 'review' && ui.dialog.id === id) return;
+  if (ui.dialog) {
+    toast(`Held for review: ${app.items[id]?.name ?? 'a download'}`, 'error', 12000, { label: 'Review', run: () => (ui.dialog = { kind: 'review', id }) });
+    return;
+  }
+  ui.view = 'list';
+  ui.dialog = { kind: 'review', id };
 }
 
 /** Re-sync order after the backend moved things. */

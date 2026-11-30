@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+**Deeper security scans, and hold for review**
+
+- Every file in a download is checked, torrents included (not just the folder), programs and scripts first: real file type from its contents, disguised and double-extension names, hidden reversing characters, and digital signatures (checked in one go for many programs).
+- Scripts and shortcuts are read for known tricks: turning off Defender or adding exclusions, encoded or hidden PowerShell, download-and-run, startup entries and scheduled tasks, reading saved browser passwords or wallets, code injection, deleting backups, and heavy obfuscation. Programs get context notes (packed, carries an installer, asks for admin) that don't lower the grade.
+- Archives: ZIP, 7z and RAR are opened, archives inside ZIPs too (3 levels), checking for archive bombs, paths that escape the folder, links, disguised programs and password protection (marked as partly scanned). What Haul extracts is scanned again and keeps the "from the internet" mark.
+- MalwareBazaar (free key) and VirusTotal look up each program's SHA-256, paced for VirusTotal's free plan, with answers cached. Files are never uploaded.
+- Microsoft Defender's state is checked (turned off, real-time protection off, old definitions) and shown in Settings → Safety and in reports.
+- New results alongside the A–F grade: No threats found, Suspicious, Malicious, Unknown (programs nothing could vouch for), Partly scanned and Scan failed. An unknown or unsigned program is never treated as safe.
+- **Hold for review**: a suspicious or malicious download pauses before extracting, opening or seeding, and Haul shows the flagged files with reasons, SHA-256 fingerprints, VirusTotal and web search links. Choose Continue or Delete (deleting asks twice). A red **Review** tag marks it in the list.
+- Reports in the details panel: scanners and what each found, files checked out of all, every checked file (click one for its fingerprint, signature and findings), scan time, progress while scanning, **Stop scan**, **Scan again** and **Save report**.
+- Settings → Safety: Thorough scan, Hold flagged downloads for review, files checked at once, the MalwareBazaar key and Defender's state.
+
 ## 0.4.8
 
 - Jackett is built in too, the same way as Prowlarr: Haul finds it, reads its key, starts it hidden when you search and searches every site you've added in it (its "all" feed). Settings → Torrent search shows how many sites it has, with an **Add sites…** button.

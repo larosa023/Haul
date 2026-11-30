@@ -178,7 +178,7 @@
         <div class="gen" class:live>
         <div class="col">
         {#if it.safety}
-          <div class="safe"><Safety report={it.safety} open={it.safety.grade >= 'C'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
+          <div class="safe"><Safety report={it.safety} item={it} open={it.held || it.safety.grade >= 'C' || it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
         {:else if it.status === 'completed' && it.kind !== 'debrid'}
           <button class="btn sm ghost safe" disabled={scanning} onclick={() => rescan(it.id)}>{#if scanning}<span class="spinner"></span>{:else}<Icon name="shield" size={14} />{/if}Check safety</button>
         {/if}

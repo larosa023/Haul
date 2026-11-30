@@ -689,18 +689,135 @@ pub fn duplicate_of(url: &str, name: &str) -> Option<u64> {
     })
 }
 
-/// Runs the safety check on a download and stores the result. Blocking.
+/// Runs the safety check on a download and stores the result. Blocking; shows progress and
+/// can be stopped with `deepscan::cancel(id)`.
 pub fn scan_item(id: u64) -> Option<crate::safety::Report> {
     let it = model::with(|st| st.get(id).cloned())?;
     let path = scan_path(&it).filter(|p| p.exists())?;
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let source = if it.kind == Kind::Torrent { String::new() } else { it.source.clone() };
-    let r = crate::safety::scan(&path, &name, &source, &it.final_url);
+    let ctl = crate::deepscan::begin(id);
+    let ticker = progress_ticker(id, ctl.clone());
+    let mut r = crate::safety::scan_with(&path, &name, &source, &it.final_url, &ctl);
+    // An earlier scan of the extracted files still counts.
+    if let Some(old) = it.safety.as_ref().filter(|o| o.extracted) {
+        if let Some(extra) = extracted_part(old) {
+            r = crate::deepscan::merge_extracted(&r, &extra);
+        }
+    }
+    crate::deepscan::end(id);
+    let _ = ticker.join();
+    store_report(id, &r);
+    Some(r)
+}
+
+/// The extracted-files part of an earlier report, to carry over on a rescan.
+fn extracted_part(old: &crate::safety::Report) -> Option<crate::safety::Report> {
+    let files: Vec<_> = old.files.iter().filter(|f| f.path.starts_with("Extracted/")).map(|f| crate::deepscan::FileResult { path: f.path.trim_start_matches("Extracted/").to_string(), ..f.clone() }).collect();
+    if files.is_empty() {
+        return None;
+    }
+    let findings = old.findings.iter().filter_map(|x| x.text.strip_prefix("After extracting: ").map(|t| crate::safety::Finding { text: t.to_string(), ..x.clone() })).collect();
+    let mut r = crate::safety::Report::build("file", findings, None);
+    r.verdict = if files.iter().any(|f| f.verdict == "malicious") { "malicious".into() } else if files.iter().any(|f| f.verdict == "suspicious") { "suspicious".into() } else { "clean".into() };
+    r.files = files;
+    Some(r)
+}
+
+fn store_report(id: u64, r: &crate::safety::Report) {
     model::with(|st| st.get_mut(id).map(|i| i.safety = Some(r.clone())));
     if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
         emit("items", vec![v]);
     }
+}
+
+/// Sends the item every half second while it's being scanned, so the progress shows.
+fn progress_ticker(id: u64, _ctl: std::sync::Arc<crate::deepscan::Ctl>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if crate::deepscan::running(id).is_none() {
+            break;
+        }
+        if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+            emit("items", vec![v]);
+        }
+    })
+}
+
+/// Scans what was extracted from a download and adds it to the download's report.
+fn scan_extracted(id: u64, dir: &std::path::Path) -> Option<crate::safety::Report> {
+    let main = model::with(|st| st.get(id).and_then(|i| i.safety.clone()))?;
+    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let ctl = crate::deepscan::begin(id);
+    let ticker = progress_ticker(id, ctl.clone());
+    let extra = crate::deepscan::scan(dir, &name, Vec::new(), &crate::deepscan::Options::from_settings(), &ctl);
+    crate::deepscan::end(id);
+    let _ = ticker.join();
+    let r = crate::deepscan::merge_extracted(&main, &extra);
+    store_report(id, &r);
     Some(r)
+}
+
+/// Pauses a flagged download until the user reviews it: nothing is extracted, opened or seeded.
+fn hold(id: u64, r: &crate::safety::Report) {
+    let it = model::with(|st| {
+        st.get_mut(id).map(|i| {
+            i.held = true;
+            i.note = "Held for review".into();
+            if i.kind == Kind::Torrent {
+                i.paused = true;
+                if i.status == Status::Seeding {
+                    i.status = Status::Completed;
+                }
+            }
+            i.clone()
+        })
+    });
+    let Some(it) = it else { return };
+    if it.kind == Kind::Torrent {
+        let h = it.info_hash.clone();
+        tauri::async_runtime::block_on(async move { torrent::pause(&h).await });
+    }
+    let what = crate::deepscan::verdict_label(&r.verdict);
+    let why = r.findings.iter().find(|f| f.level == "bad").or(r.findings.first()).map(|f| f.text.clone()).unwrap_or_default();
+    notify::show(id, &format!("{what}: held for your review"), &format!("{}: {why}", it.name), false);
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    emit("review", id);
+}
+
+fn flagged(r: &crate::safety::Report) -> bool {
+    matches!(r.verdict.as_str(), "malicious" | "suspicious")
+}
+
+/// The user reviewed a held download and chose to continue: carry on where Haul stopped
+/// (extracting, then notifying), and resume seeding a torrent.
+pub fn release(id: u64) {
+    let it = model::with(|st| {
+        st.get_mut(id).filter(|i| i.held).map(|i| {
+            i.held = false;
+            i.note.clear();
+            i.clone()
+        })
+    });
+    let Some(it) = it else { return };
+    if it.kind == Kind::Torrent {
+        resume(vec![id]);
+    }
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        if rt().finishing.insert(id) {
+            finish_rest(id, true);
+            rt().finishing.remove(&id);
+        }
+    });
+}
+
+pub fn is_held(id: u64) -> bool {
+    model::with(|st| st.get(id).is_some_and(|i| i.held))
 }
 
 fn after_finish(id: u64) {
@@ -754,7 +871,18 @@ fn after_finish(id: u64) {
     if s.safety_scan && it.safety.as_ref().is_none_or(|r| r.stage != "file") {
         model::with(|st| st.get_mut(id).map(|i| i.note = "Checking safety…".into()));
         if let Some(r) = scan_item(id) {
-            threat = r.defender == "threat" || r.grade == "F";
+            model::with(|st| {
+                st.get_mut(id).map(|i| {
+                    if i.note == "Checking safety…" {
+                        i.note.clear();
+                    }
+                })
+            });
+            if s.safety_hold && flagged(&r) {
+                hold(id, &r);
+                return;
+            }
+            threat = r.verdict == "malicious" || r.grade == "F";
             if threat {
                 let why = r.findings.first().map(|f| f.text.clone()).unwrap_or_default();
                 notify::show(id, "This download may be unsafe", &format!("{}: {why}", it.name), false);
@@ -768,8 +896,19 @@ fn after_finish(id: u64) {
             })
         });
     }
-    // Extract (not when the file looks dangerous)
-    if s.auto_extract && !it.extracted && !threat {
+    if !threat {
+        finish_rest(id, false);
+    } else {
+        notify_done(id);
+    }
+}
+
+/// After the safety check: extract (then check what came out), then say it's done.
+/// `reviewed`: the user already looked at the scan and chose to continue.
+fn finish_rest(id: u64, reviewed: bool) {
+    let Some(it) = model::with(|st| st.get(id).cloned()) else { return };
+    let s = settings::get();
+    if s.auto_extract && !it.extracted {
         let archives: Vec<std::path::PathBuf> = if it.kind == Kind::Http {
             vec![it.file_path()]
         } else {
@@ -796,6 +935,21 @@ fn after_finish(id: u64) {
                             i.note = format!("Extracted to {}", out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
                         })
                     });
+                    // What came out keeps the "from the internet" mark, and gets checked too.
+                    if s.safety_motw && matches!(it.kind, Kind::Http | Kind::Media) {
+                        crate::safety::mark_tree(&out, &it.source, &it.referrer);
+                    }
+                    if s.safety_scan && s.safety_thorough {
+                        let note = model::with(|st| st.get_mut(id).map(|i| std::mem::replace(&mut i.note, "Checking extracted files…".into()))).unwrap_or_default();
+                        let r = scan_extracted(id, &out);
+                        model::with(|st| st.get_mut(id).map(|i| i.note = note));
+                        if let Some(r) = r {
+                            if s.safety_hold && !reviewed && flagged(&r) && r.files.iter().any(|f| f.path.starts_with("Extracted/") && matches!(f.verdict.as_str(), "malicious" | "suspicious")) {
+                                hold(id, &r);
+                                return;
+                            }
+                        }
+                    }
                 }
                 Err(e) => {
                     model::with(|st| st.get_mut(id).map(|i| i.note = format!("Couldn't extract: {e}")));
@@ -803,12 +957,19 @@ fn after_finish(id: u64) {
             }
         }
     }
-    // Notify
+    notify_done(id);
+}
+
+fn notify_done(id: u64) {
+    let Some(it) = model::with(|st| st.get(id).cloned()) else { return };
     if !it.notified {
         model::with(|st| st.get_mut(id).map(|i| i.notified = true));
-        if s.notify_complete {
+        if settings::get().notify_complete {
             notify::show(id, "Download complete", &it.name, true);
         }
+    }
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
     }
 }
 
@@ -1389,6 +1550,10 @@ pub fn resume(ids: Vec<u64>) {
     model::with(|st| {
         for id in ids {
             if let Some(i) = st.get_mut(id) {
+                // A held download is only continued from its review.
+                if i.held {
+                    continue;
+                }
                 i.paused = false;
                 if i.status == Status::Error {
                     i.error.clear();

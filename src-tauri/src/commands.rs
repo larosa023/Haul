@@ -94,6 +94,7 @@ pub async fn set_settings(mut new: Settings) -> R<Settings> {
     new.search_indexers = old.search_indexers.clone();
     new.hf_token = old.hf_token.clone();
     new.vt_key = old.vt_key.clone();
+    new.mb_key = old.mb_key.clone();
     new.schema = old.schema;
     let saved = settings::replace(new);
     if old.launch_at_startup != saved.launch_at_startup {
@@ -169,6 +170,53 @@ pub async fn rescan(id: u64) -> R<crate::safety::Report> {
     tauri::async_runtime::spawn_blocking(move || engine::scan_item(id).ok_or_else(|| "The file isn't there any more".to_string()))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Stops a running safety scan (what was checked so far is kept, marked as partly scanned).
+#[tauri::command]
+pub fn safety_cancel(id: u64) -> bool {
+    crate::deepscan::cancel(id)
+}
+
+/// The user reviewed a held download and chose to continue.
+#[tauri::command]
+pub fn safety_release(id: u64) {
+    engine::release(id)
+}
+
+/// Saves the security report as a text file next to the download and shows it.
+#[tauri::command]
+pub fn safety_export(id: u64) -> R<String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That download is gone")?;
+    let r = it.safety.as_ref().ok_or("This download hasn't been checked yet")?;
+    let dir = if it.save_dir.is_empty() { settings::get().download_dir.clone() } else { it.save_dir.clone() };
+    let dir = std::path::PathBuf::from(paths::expand_env(&dir));
+    let path = dir.join(format!("{} - security report.txt", model::sanitize(&it.name)));
+    std::fs::write(&path, crate::deepscan::export_text(&it.name, r)).map_err(|e| format!("Couldn't save the report: {e}"))?;
+    reveal_path(&path);
+    Ok(path.to_string_lossy().to_string())
+}
+
+/// Microsoft Defender's state (on, real-time protection, definitions age).
+#[tauri::command]
+pub async fn defender_health() -> crate::deepscan::DefenderHealth {
+    tauri::async_runtime::spawn_blocking(crate::deepscan::defender_health).await.unwrap_or_default()
+}
+
+/// Saves (or with an empty key, removes) the MalwareBazaar key, after checking it works.
+#[tauri::command]
+pub async fn set_mb_key(key: String) -> R<Settings> {
+    let key = key.trim().to_string();
+    if !key.is_empty() {
+        let k = key.clone();
+        // A lookup of a hash that isn't malware: a good key answers "not found".
+        let a = tauri::async_runtime::spawn_blocking(move || crate::deepscan::malwarebazaar(&"0".repeat(64), &k)).await.map_err(|e| e.to_string())?;
+        if let crate::deepscan::Answer::Failed(e) = a {
+            return Err(format!("MalwareBazaar {e}"));
+        }
+    }
+    let s = settings::update(|s| s.mb_key = if key.is_empty() { String::new() } else { secret::seal(&key) });
+    Ok(s)
 }
 
 /// Saves (or with an empty key, removes) the VirusTotal API key, after checking it works.
@@ -372,6 +420,11 @@ pub fn get_item(id: u64) -> Option<serde_json::Value> {
 }
 
 pub fn open_item_path(id: u64) {
+    // Held for review: show the review instead of opening anything.
+    if engine::is_held(id) {
+        engine::emit("review", id);
+        return;
+    }
     if let Some(p) = engine::item_path(id) {
         open_path(&p);
     }

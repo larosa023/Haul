@@ -22,6 +22,7 @@ mod notify;
 mod paths;
 mod settings;
 mod safety;
+mod deepscan;
 mod search;
 mod sorter;
 mod tools;
@@ -363,6 +364,11 @@ pub fn run() {
             commands::hf_status,
             commands::rescan,
             commands::set_vt_key,
+            commands::set_mb_key,
+            commands::safety_cancel,
+            commands::safety_release,
+            commands::safety_export,
+            commands::defender_health,
             ui_ready,
             set_backdrop,
             set_native_frame,

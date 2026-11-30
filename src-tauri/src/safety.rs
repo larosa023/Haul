@@ -30,14 +30,27 @@ pub struct Report {
     pub defender: String,
     pub findings: Vec<Finding>,
     pub checked_at: i64,
+    /// After a scan: "clean" (no threats found), "suspicious", "malicious", "unknown" (programs
+    /// nothing could vouch for), "partial" (some checks couldn't run), "failed"; "" = not scanned.
+    pub verdict: String,
+    pub scanners: Vec<crate::deepscan::Scanner>,
+    /// Programs, scripts, archives and anything flagged (plain files aren't listed).
+    pub files: Vec<crate::deepscan::FileResult>,
+    pub files_total: u64,
+    pub files_checked: u64,
+    pub duration_ms: u64,
+    /// Single-file downloads.
+    pub sha256: String,
+    /// Includes the files extracted from it.
+    pub extracted: bool,
 }
 
-fn f(level: &str, points: u32, text: impl Into<String>) -> Finding {
+pub(crate) fn f(level: &str, points: u32, text: impl Into<String>) -> Finding {
     Finding { level: level.into(), text: text.into(), points }
 }
 
 impl Report {
-    fn build(stage: &str, mut findings: Vec<Finding>, cap: Option<u32>) -> Report {
+    pub fn build(stage: &str, mut findings: Vec<Finding>, cap: Option<u32>) -> Report {
         // Worst first, then the good news.
         let rank = |l: &str| match l {
             "bad" => 0,
@@ -62,7 +75,7 @@ impl Report {
             40..=59 => "D",
             _ => "F",
         };
-        Report { score, grade: grade.into(), stage: stage.into(), defender: String::new(), findings, checked_at: chrono::Utc::now().timestamp() }
+        Report { score, grade: grade.into(), stage: stage.into(), findings, checked_at: chrono::Utc::now().timestamp(), ..Default::default() }
     }
 }
 
@@ -76,7 +89,7 @@ const PROGRAMS: &[&str] = &[
 const MACRO_DOCS: &[&str] = &["docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm", "ppam", "sldm"];
 const DISK_IMAGES: &[&str] = &["iso", "img", "vhd", "vhdx", "udf"];
 const ARCHIVES: &[&str] = &["zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz", "cab", "zst"];
-const LOW_RISK: &[&str] = &[
+pub(crate) const LOW_RISK_EXT: &[&str] = &[
     "mp4", "mkv", "avi", "mov", "webm", "m4v", "wmv", "flv", "ts", "mp3", "m4a", "flac", "wav", "ogg", "opus", "aac", "jpg", "jpeg", "png", "gif",
     "webp", "bmp", "tif", "tiff", "heic", "avif", "txt", "srt", "vtt", "ass", "csv", "json", "md", "epub", "pdf", "docx", "xlsx", "pptx", "odt",
     "ods", "safetensors", "gguf", "onnx", "torrent", "nfo", "bin", "dmg", "deb", "rpm", "apk", "pt", "pth", "ckpt",
@@ -87,12 +100,12 @@ pub fn ext(name: &str) -> String {
     name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| e.len() <= 18 && !e.contains(' ')).unwrap_or_default()
 }
 
-fn is_program(e: &str) -> bool {
+pub(crate) fn is_program(e: &str) -> bool {
     PROGRAMS.contains(&e)
 }
 
 /// Checks a file name on its own (also used for files inside archives).
-fn name_findings(name: &str, out: &mut Vec<Finding>) {
+pub(crate) fn name_findings(name: &str, out: &mut Vec<Finding>) {
     let e = ext(name);
     if name.contains('\u{202E}') || name.contains('\u{202D}') {
         out.push(f("bad", 55, "The name contains a hidden character that reverses text, a trick to disguise the real file type"));
@@ -113,7 +126,7 @@ fn name_findings(name: &str, out: &mut Vec<Finding>) {
         out.push(f("warn", 10, format!("A .{e} disk image can hide programs and skip some Windows warnings")));
     } else if ARCHIVES.contains(&e.as_str()) {
         out.push(f("info", 3, "An archive: what's inside is checked after it downloads"));
-    } else if LOW_RISK.contains(&e.as_str()) {
+    } else if LOW_RISK_EXT.contains(&e.as_str()) {
         out.push(f("good", 0, format!("A .{e} file is a low-risk type (it can't run by itself)")));
     } else if e.is_empty() {
         out.push(f("info", 4, "No file extension, so its type isn't clear from the name"));
@@ -258,7 +271,7 @@ pub fn sniff(head: &[u8]) -> &'static str {
 }
 
 /// Extensions that the sniffed kind fits.
-fn fits(kind: &str, e: &str) -> bool {
+pub(crate) fn fits(kind: &str, e: &str) -> bool {
     match kind {
         "exe" => matches!(e, "exe" | "dll" | "scr" | "sys" | "cpl" | "com" | "efi" | "ocx" | "mui" | "node" | "pyd" | "bin"),
         "zip" => matches!(e, "zip" | "docx" | "xlsx" | "pptx" | "docm" | "xlsm" | "pptm" | "jar" | "apk" | "epub" | "odt" | "ods" | "odp" | "msix" | "appx" | "nupkg" | "whl" | "xpi" | "crx" | "cbz" | "kmz" | "ipa" | "aab" | "vsix" | "3mf"),
@@ -294,7 +307,7 @@ fn kind_name(k: &str) -> &'static str {
     }
 }
 
-fn read_head(path: &Path) -> Vec<u8> {
+pub(crate) fn read_head(path: &Path) -> Vec<u8> {
     use std::io::Read;
     let mut buf = vec![0u8; 0x8010];
     let n = std::fs::File::open(path).and_then(|mut f| f.read(&mut buf)).unwrap_or(0);
@@ -302,7 +315,7 @@ fn read_head(path: &Path) -> Vec<u8> {
     buf
 }
 
-fn content_findings(path: &Path, name: &str, out: &mut Vec<Finding>) -> Option<u32> {
+pub(crate) fn content_findings(path: &Path, name: &str, out: &mut Vec<Finding>) -> Option<u32> {
     let head = read_head(path);
     let e = ext(name);
     let kind = sniff(&head);
@@ -326,119 +339,9 @@ fn content_findings(path: &Path, name: &str, out: &mut Vec<Finding>) -> Option<u
     None
 }
 
-/// Programs: is it signed, by whom, and is the signature intact?
-#[cfg(windows)]
-fn signature_findings(path: &Path, out: &mut Vec<Finding>) {
-    use base64::Engine;
-    use std::os::windows::process::CommandExt;
-    // -EncodedCommand avoids every quoting pitfall; the path comes in through an env variable.
-    let script = "$s = Get-AuthenticodeSignature -LiteralPath $env:HAUL_SIG; [Console]::Out.Write($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)";
-    let utf16: Vec<u8> = script.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
-    let res = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &base64::engine::general_purpose::STANDARD.encode(utf16)])
-        .env("HAUL_SIG", path)
-        // A PSModulePath inherited from PowerShell 7 stops Windows PowerShell loading its own modules.
-        .env_remove("PSModulePath")
-        .creation_flags(0x0800_0000)
-        .output();
-    let Ok(o) = res else { return };
-    let text = String::from_utf8_lossy(&o.stdout).trim().trim_start_matches('\u{FEFF}').to_string();
-    if cfg!(test) {
-        println!("powershell: code {:?} out {text:?} err {:?}", o.status.code(), String::from_utf8_lossy(&o.stderr));
-    }
-    let (status, subject) = text.split_once('|').unwrap_or((&text, ""));
-    let signer = subject
-        .split(',')
-        .find_map(|p| p.trim().strip_prefix("CN="))
-        .map(|s| s.trim_matches('"').to_string())
-        .unwrap_or_default();
-    match status {
-        "Valid" => {
-            // A program from a verified publisher is much less of a worry.
-            for x in out.iter_mut().filter(|x| x.text.contains("is a program or script")) {
-                x.points = 8;
-                x.level = "info".into();
-            }
-            out.push(f("good", 0, if signer.is_empty() { "Digitally signed, and the signature is intact".to_string() } else { format!("Digitally signed by {signer}, and the signature is intact") }));
-        }
-        "NotSigned" => out.push(f("warn", 18, "Not digitally signed, so who made it can't be verified")),
-        "HashMismatch" => out.push(f("bad", 50, "The signature doesn't match: the program was changed after it was signed")),
-        "NotTrusted" | "UnknownError" => out.push(f("warn", 25, if signer.is_empty() { "Signed, but by a certificate Windows doesn't trust".to_string() } else { format!("Signed by {signer}, but Windows doesn't trust that certificate") })),
-        _ => {}
-    }
-}
-
-#[cfg(not(windows))]
-fn signature_findings(_path: &Path, _out: &mut Vec<Finding>) {}
-
-/// Archives: programs, disguised names and passwords inside.
-fn archive_findings(path: &Path, name: &str, out: &mut Vec<Finding>) {
-    let e = ext(name);
-    let mut names: Vec<String> = Vec::new();
-    let mut encrypted = false;
-    let mut readable = true;
-    if e == "zip" || sniff(&read_head(path)) == "zip" && ARCHIVES.contains(&e.as_str()) {
-        match std::fs::File::open(path).ok().and_then(|f| zip::ZipArchive::new(std::io::BufReader::new(f)).ok()) {
-            Some(mut z) => {
-                for i in 0..z.len().min(20_000) {
-                    if let Ok(entry) = z.by_index_raw(i) {
-                        encrypted |= entry.encrypted();
-                        names.push(entry.name().to_string());
-                    }
-                }
-            }
-            None => readable = false,
-        }
-    } else if matches!(e.as_str(), "7z" | "rar" | "tar" | "gz" | "tgz" | "xz" | "bz2" | "cab") && !crate::extract::is_secondary_part(name) {
-        let mut cmd = std::process::Command::new(crate::extract::system_tar());
-        cmd.arg("-tf").arg(path);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000);
-        }
-        match cmd.output() {
-            Ok(o) if o.status.success() => names = String::from_utf8_lossy(&o.stdout).lines().map(|l| l.to_string()).collect(),
-            Ok(o) => {
-                readable = false;
-                encrypted = String::from_utf8_lossy(&o.stderr).to_ascii_lowercase().contains("encrypt") || String::from_utf8_lossy(&o.stderr).to_ascii_lowercase().contains("passphrase");
-            }
-            Err(_) => readable = false,
-        }
-    } else {
-        return;
-    }
-    if encrypted {
-        out.push(f("warn", 15, "Password-protected: virus scanners can't look inside"));
-    } else if !readable {
-        out.push(f("info", 5, "Haul couldn't look inside this archive"));
-        return;
-    }
-    let files: Vec<&String> = names.iter().filter(|n| !n.ends_with('/')).collect();
-    let programs: Vec<&String> = files.iter().copied().filter(|n| is_program(&ext(n))).collect();
-    let mut disguised = Vec::new();
-    for n in &files {
-        let mut tmp = Vec::new();
-        name_findings(n.rsplit(['/', '\\']).next().unwrap_or(n), &mut tmp);
-        if tmp.iter().any(|x| x.level == "bad") {
-            disguised.push(n.rsplit(['/', '\\']).next().unwrap_or(n).to_string());
-        }
-    }
-    if !disguised.is_empty() {
-        out.push(f("bad", 50, format!("Inside: {} disguised as a different file type ({})", if disguised.len() == 1 { "a program" } else { "programs" }, disguised.iter().take(3).cloned().collect::<Vec<_>>().join(", "))));
-    }
-    if !programs.is_empty() {
-        let shown: Vec<String> = programs.iter().take(3).map(|n| n.rsplit(['/', '\\']).next().unwrap_or(n).to_string()).collect();
-        let more = if programs.len() > 3 { format!(" and {} more", programs.len() - 3) } else { String::new() };
-        out.push(f("warn", 12, format!("Contains {} program{} ({}{more})", programs.len(), if programs.len() == 1 { "" } else { "s" }, shown.join(", "))));
-    } else if !files.is_empty() && !encrypted {
-        out.push(f("good", 0, format!("Inside: {} file{}, none of them programs", files.len(), if files.len() == 1 { "" } else { "s" })));
-    }
-}
-
 /// Windows Defender's command-line scanner (no admin needed for a custom scan).
 #[cfg(windows)]
-fn defender_exe() -> Option<std::path::PathBuf> {
+pub(crate) fn defender_exe() -> Option<std::path::PathBuf> {
     let platform = std::env::var_os("ProgramData").map(|p| std::path::PathBuf::from(p).join(r"Microsoft\Windows Defender\Platform"));
     if let Some(dir) = platform {
         if let Ok(rd) = std::fs::read_dir(&dir) {
@@ -453,176 +356,15 @@ fn defender_exe() -> Option<std::path::PathBuf> {
     pf.is_file().then_some(pf)
 }
 
-/// Scans with Defender. Returns ("clean" | "threat" | "unavailable", threat names).
-#[cfg(windows)]
-pub fn defender_scan(path: &Path) -> (String, Vec<String>) {
-    use std::os::windows::process::CommandExt;
-    let Some(exe) = defender_exe() else { return ("unavailable".into(), vec![]) };
-    let out = std::process::Command::new(exe)
-        .args(["-Scan", "-ScanType", "3", "-File"])
-        .arg(path)
-        .creation_flags(0x0800_0000)
-        .output();
-    let Ok(o) = out else { return ("unavailable".into(), vec![]) };
-    let text = String::from_utf8_lossy(&o.stdout).to_string();
-    let threats: Vec<String> = text
-        .lines()
-        .filter_map(|l| {
-            let l = l.trim();
-            l.strip_prefix("Threat").and_then(|r| r.trim_start().strip_prefix(':')).map(|t| t.trim().to_string())
-        })
-        .filter(|t| !t.is_empty())
-        .collect();
-    match o.status.code() {
-        Some(0) => ("clean".into(), vec![]),
-        Some(2) => ("threat".into(), threats),
-        _ if !threats.is_empty() => ("threat".into(), threats),
-        _ => ("unavailable".into(), vec![]),
-    }
-}
-
-#[cfg(not(windows))]
-pub fn defender_scan(_path: &Path) -> (String, Vec<String>) {
-    ("unavailable".into(), vec![])
-}
-
-/// VirusTotal lookup by SHA-256 only (with the user's own key).
-fn virustotal(sha: &str, key: &str, out: &mut Vec<Finding>) -> Option<u32> {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
-    let res = rt.block_on(async {
-        crate::http::client()
-            .get(format!("https://www.virustotal.com/api/v3/files/{sha}"))
-            .header("x-apikey", key)
-            .timeout(std::time::Duration::from_secs(20))
-            .send()
-            .await
-    });
-    let Ok(r) = res else {
-        out.push(f("info", 0, "VirusTotal didn't answer"));
-        return None;
-    };
-    match r.status().as_u16() {
-        404 => {
-            out.push(f("info", 3, "VirusTotal hasn't seen this file before (rare files are more often new or custom-made)"));
-            None
-        }
-        401 | 403 => {
-            out.push(f("info", 0, "VirusTotal refused the API key"));
-            None
-        }
-        200 => {
-            let v: serde_json::Value = rt.block_on(r.json()).unwrap_or_default();
-            let st = &v["data"]["attributes"]["last_analysis_stats"];
-            let n = |k: &str| st[k].as_u64().unwrap_or(0);
-            let bad = n("malicious");
-            let sus = n("suspicious");
-            let total = bad + sus + n("harmless") + n("undetected");
-            if bad >= 3 {
-                out.push(f("bad", 60, format!("VirusTotal: {bad} of {total} antivirus engines flag it as malicious")));
-                Some(15)
-            } else if bad + sus > 0 {
-                out.push(f("warn", 12 * (bad + sus) as u32, format!("VirusTotal: {} of {total} engines flag it (could be a false alarm)", bad + sus)));
-                None
-            } else {
-                out.push(f("good", 0, format!("VirusTotal: none of {total} antivirus engines flag it")));
-                None
-            }
-        }
-        429 => {
-            out.push(f("info", 0, "VirusTotal's free limit was reached; try again in a minute"));
-            None
-        }
-        _ => None,
-    }
-}
-
-/// Full check of a finished file or folder. Runs on a blocking thread (Defender can take a while).
+/// Full check of a finished file or folder (see deepscan.rs). Blocking.
+#[allow(dead_code)]
 pub fn scan(path: &Path, name: &str, source: &str, final_url: &str) -> Report {
-    let mut out = if source.is_empty() { Vec::new() } else { link_findings(source, final_url, name, "", 0) };
-    // The link's guesses about the type are replaced by what the file really is.
-    out.retain(|x| !x.text.contains("checked after it downloads"));
-    let mut cap: Option<u32> = None;
-    let mut tighten = |c: Option<u32>| {
-        if let Some(c) = c {
-            cap = Some(cap.map_or(c, |x: u32| x.min(c)));
-        }
-    };
-    let is_dir = path.is_dir();
-    if !is_dir {
-        tighten(content_findings(path, name, &mut out));
-        let kind = sniff(&read_head(path));
-        if kind == "exe" || (kind == "ole" && ext(name) == "msi") || ext(name) == "msi" {
-            signature_findings(path, &mut out);
-        }
-        archive_findings(path, name, &mut out);
-    } else {
-        // A torrent folder: look for programs among its files.
-        let mut programs = Vec::new();
-        let mut bad = Vec::new();
-        for e in walk(path, 20_000) {
-            let n = e.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let mut tmp = Vec::new();
-            name_findings(&n, &mut tmp);
-            if tmp.iter().any(|x| x.level == "bad") {
-                bad.push(n.clone());
-            }
-            if is_program(&ext(&n)) {
-                programs.push(n);
-            } else if !e.is_dir() && sniff(&read_head(&e)) == "exe" && !fits("exe", &ext(&n)) {
-                bad.push(n);
-            }
-        }
-        if !bad.is_empty() {
-            out.push(f("bad", 55, format!("Disguised program{}: {}", if bad.len() == 1 { "" } else { "s" }, bad.iter().take(3).cloned().collect::<Vec<_>>().join(", "))));
-            tighten(Some(15));
-        }
-        if !programs.is_empty() {
-            out.push(f("warn", 15, format!("Contains {} program{} ({})", programs.len(), if programs.len() == 1 { "" } else { "s" }, programs.iter().take(3).cloned().collect::<Vec<_>>().join(", "))));
-        } else if bad.is_empty() {
-            out.push(f("good", 0, "No programs among the files"));
-        }
-    }
-    let s = crate::settings::get();
-    let (defender, threats) = if s.safety_defender { defender_scan(path) } else { (String::new(), vec![]) };
-    match defender.as_str() {
-        "clean" => out.push(f("good", 0, "Windows Defender scanned it and found nothing")),
-        "threat" => {
-            let what = if threats.is_empty() { "a threat".to_string() } else { threats.join(", ") };
-            out.push(f("bad", 100, format!("Windows Defender found {what} (Defender removes or quarantines it)")));
-            tighten(Some(0));
-        }
-        "unavailable" => out.push(f("info", 0, "Windows Defender couldn't scan it here (another antivirus may be in charge)")),
-        _ => {}
-    }
-    let key = crate::secret::open(&s.vt_key);
-    if !key.is_empty() && !is_dir && path.is_file() {
-        if let Ok(sha) = crate::http::sha256_file(path) {
-            tighten(virustotal(&sha, &key, &mut out));
-        }
-    }
-    let mut r = Report::build("file", out, cap);
-    r.defender = defender;
-    r
+    scan_with(path, name, source, final_url, &crate::deepscan::Ctl::default())
 }
 
-fn walk(dir: &Path, cap: usize) -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&d) else { continue };
-        for e in rd.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else {
-                out.push(p);
-            }
-            if out.len() >= cap {
-                return out;
-            }
-        }
-    }
-    out
+pub fn scan_with(path: &Path, name: &str, source: &str, final_url: &str, ctl: &crate::deepscan::Ctl) -> Report {
+    let link = if source.is_empty() { Vec::new() } else { link_findings(source, final_url, name, "", 0) };
+    crate::deepscan::scan(path, name, link, &crate::deepscan::Options::from_settings(), ctl)
 }
 
 /// Marks a downloaded file as coming from the internet (like browsers do), so Windows
@@ -647,6 +389,32 @@ pub fn mark_of_the_web(path: &Path, url: &str, referrer: &str) {
 
 #[cfg(not(windows))]
 pub fn mark_of_the_web(_path: &Path, _url: &str, _referrer: &str) {}
+
+/// Marks the files extracted from a downloaded archive (programs, scripts and documents first;
+/// up to 20,000 files), as Windows does when extracting a marked ZIP.
+pub fn mark_tree(dir: &Path, url: &str, referrer: &str) {
+    if dir.is_file() {
+        mark_of_the_web(dir, url, referrer);
+        return;
+    }
+    let mut stack = vec![dir.to_path_buf()];
+    let mut n = 0;
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                mark_of_the_web(&p, url, referrer);
+                n += 1;
+                if n >= 20_000 {
+                    return;
+                }
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -718,17 +486,9 @@ mod real {
             return;
         }
         let notepad = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap()).join(r"System32\notepad.exe");
-        let mut v = Vec::new();
-        signature_findings(&notepad, &mut v);
-        println!("notepad: {v:?}");
-        assert!(v.iter().any(|x| x.level == "good" && x.text.contains("Microsoft")), "signature check failed: {v:?}");
-        let dir = std::env::temp_dir().join(format!("haul-safe-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let png = dir.join("a.png");
-        std::fs::write(&png, b"\x89PNG\r\n\x1a\n....").unwrap();
-        let (d, t) = defender_scan(&png);
-        println!("defender: {d} {t:?}");
-        assert!(d == "clean" || d == "unavailable");
+        let sigs = crate::deepscan::signatures(&[notepad.clone()]);
+        println!("notepad: {sigs:?}");
+        assert!(sigs.values().any(|(s, who)| s == "Valid" && who.contains("Microsoft")), "signature check failed: {sigs:?}");
         let r = scan(&notepad, "notepad.exe", "https://example.com/notepad.exe", "");
         println!("{r:#?}");
     }
