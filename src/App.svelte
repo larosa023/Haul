@@ -21,6 +21,7 @@
   import ContextMenu from './lib/components/ContextMenu.svelte';
   import Settings from './routes/Settings.svelte';
   import Search from './routes/Search.svelte';
+  import Cloud from './routes/Cloud.svelte';
 
   onMount(() => {
     listenAll();
@@ -106,7 +107,7 @@
     }
     if (e.key === 'Escape') {
       if (ui.dialog) return; // dialogs close themselves
-      if (ui.view === 'settings' || ui.view === 'search') ui.view = 'list';
+      if (ui.view === 'settings' || ui.view === 'search' || ui.view === 'cloud') ui.view = 'list';
       else if (ui.search) ui.search = '';
       else selection.clear();
       return;
@@ -192,6 +193,8 @@
         <Settings />
       {:else if ui.view === 'search'}
         <Search />
+      {:else if ui.view === 'cloud'}
+        <Cloud />
       {:else}
         <Banners />
         <DownloadList />

@@ -31,7 +31,7 @@ export const app = $state({
 });
 
 export const ui = $state({
-  view: 'list' as 'list' | 'settings' | 'search',
+  view: 'list' as 'list' | 'settings' | 'search' | 'cloud',
   settingsTab: 'general',
   filter: 'all' as Filter,
   search: '',
@@ -189,6 +189,16 @@ export function listenAll() {
     ui.view = 'list';
     ui.dialog = { kind: 'add' };
   });
+}
+
+/** Plays a download in a video player (while it downloads, too). */
+export async function play(id: number) {
+  try {
+    const who = await api.play(id);
+    toast(`Opening in ${who}`, 'info', 3000);
+  } catch (e) {
+    toast(errorText(e), 'error');
+  }
 }
 
 /** Extracts a download now, or asks for its password first if it needs one. */

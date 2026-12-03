@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api } from '../api';
-  import { ui, selection, selectedItems, refreshOrder, toast, errorText, extractNow } from '../state.svelte';
+  import { ui, selection, selectedItems, refreshOrder, toast, errorText, extractNow, play } from '../state.svelte';
 
   let pos: { x: number; y: number } | null = $state(null);
   let el: HTMLDivElement | undefined = $state();
@@ -58,6 +58,9 @@
   <div class="menu" role="menu" tabindex="-1" bind:this={el} style="left: {pos.x}px; top: {pos.y}px" onkeydown={key}>
     {#if one}
       <button role="menuitem" disabled={!(one.status === 'completed' || one.status === 'seeding')} onclick={() => act(() => api.open(one.id))}><Icon name="open" size={15} />Open</button>
+      {#if !one.held && one.status !== 'error' && one.status !== 'metadata' && (one.kind === 'torrent' || (one.kind === 'http' && /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(one.fileName || one.name)))}
+        <button role="menuitem" onclick={() => act(() => play(one.id))}><Icon name="play" size={15} />{one.status === 'completed' || one.status === 'seeding' ? 'Play' : 'Play while downloading'}</button>
+      {/if}
       <button role="menuitem" onclick={() => act(() => api.reveal(one.id))}><Icon name="folder" size={15} />Show in folder</button>
       {#if (one.status === 'completed' || one.status === 'seeding') && !one.held && (one.kind === 'torrent' || /\.(zip|7z|rar|tar|tgz|gz|001)$/i.test(one.fileName || one.name))}
         <button role="menuitem" disabled={!!one.extracting} onclick={() => act(() => extractNow(one.id))}><Icon name="archive" size={15} />{one.extractState === 'paused' ? 'Continue extracting' : 'Extract'}</button>

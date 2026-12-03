@@ -6,8 +6,10 @@
   import SegmentMap from './SegmentMap.svelte';
   import Safety from './Safety.svelte';
   import { api, type Item, type TorrentFile } from '../api';
-  import { app, ui, history, selection, selectedItems, toast, errorText, extractNow } from '../state.svelte';
+  import { app, ui, history, selection, selectedItems, toast, errorText, extractNow, play } from '../state.svelte';
   import { bytes, date, duration, percent, statusLabel, speed, eta } from '../format.js';
+  const isMedia = (n: string) => /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(n);
+  const canPlay = (i: Item) => !i.held && (i.kind === 'http' ? isMedia(i.fileName || i.name) : i.kind === 'torrent' && (i.category === 'Video' || i.category === 'Music' || isMedia(i.name))) && i.status !== 'error' && i.status !== 'metadata';
   const isArchive = (n: string) => /\.(zip|7z|rar|tar|tgz|tar\.gz|001)$/i.test(n);
 
   const sel = $derived(selectedItems());
@@ -182,6 +184,11 @@
           <div class="safe"><Safety report={it.safety} item={it} open={it.held || it.safety.grade >= 'C' || it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
         {:else if it.status === 'completed' && it.kind !== 'debrid'}
           <button class="btn sm ghost safe" disabled={scanning} onclick={() => rescan(it.id)}>{#if scanning}<span class="spinner"></span>{:else}<Icon name="shield" size={14} />{/if}Check safety</button>
+        {/if}
+        {#if canPlay(it) && !(it.status === 'completed' || it.status === 'seeding')}
+          <div class="xbox play">
+            <div class="xh"><Icon name="play" size={15} /><span class="muted" title="Haul fetches the part your player needs first, so it can start before the download finishes.">Watch it now, before it finishes</span><span class="grow"></span><button class="btn sm primary" onclick={() => play(it.id)}><Icon name="play" size={13} />Play</button></div>
+          </div>
         {/if}
         {#if (it.status === 'completed' || it.status === 'seeding') && !it.held && (it.extracting || (it.extractState !== 'done' && (it.kind === 'torrent' || isArchive(it.fileName || it.name))))}
           <div class="xbox" class:on={!!it.extracting}>

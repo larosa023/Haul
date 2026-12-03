@@ -55,6 +55,25 @@ export interface Item {
   extracting: [number, number, boolean] | null;
   /** Added with "Extract with Haul" (a file already on the PC). */
   local: boolean;
+  /** Its id in the debrid account. */
+  debridId: string;
+}
+
+export interface CloudItem {
+  id: string;
+  name: string;
+  size: number;
+  status: 'ready' | 'working' | 'queued' | 'error';
+  progress: number;
+  added: number;
+  hash: string;
+}
+
+export interface SpaceForecast {
+  free: number;
+  fits: boolean;
+  extractFits: boolean;
+  inPlaceNeeded: boolean;
 }
 
 export interface SafetyFinding {
@@ -476,6 +495,11 @@ export const api = {
   setVtKey: (key: string) => call<Settings>('set_vt_key', { key }),
   setMbKey: (key: string) => call<Settings>('set_mb_key', { key }),
   safetyCancel: (id: number) => call<boolean>('safety_cancel', { id }),
+  debridLibrary: () => call<CloudItem[]>('debrid_library'),
+  debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
+  debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
+  play: (id: number) => call<string>('play', { id }),
+  spaceForecast: (dir: string, size: number, name: string) => call<SpaceForecast | null>('space_forecast', { dir, size, name }),
   extractNow: (id: number, password?: string) => call<void>('extract_now', { id, password: password ?? null }),
   extractStop: (id: number) => call<boolean>('extract_stop', { id }),
   setExtractMenu: (on: boolean) => call<Settings>('set_extract_menu', { on }),

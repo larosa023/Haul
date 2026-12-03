@@ -46,6 +46,9 @@ pub struct Control {
     pub segments: Mutex<Vec<Segment>>,
     pub limiter: Limiter,
     pub connections: AtomicU64,
+    /// Where a video player is reading (u64::MAX when nobody is): extra connections fetch from
+    /// there first, so playback can start before the download finishes.
+    pub focus: AtomicU64,
 }
 
 impl Control {
@@ -56,6 +59,7 @@ impl Control {
             segments: Mutex::new(Vec::new()),
             limiter: Limiter::new(0),
             connections: AtomicU64::new(0),
+            focus: AtomicU64::new(u64::MAX),
         })
     }
     pub fn stopped(&self) -> bool {
@@ -335,7 +339,7 @@ pub async fn inspect(req: Request) -> Result<ProbeInfo, String> {
 
 // ---------------------------------------------------------------- file helpers
 
-fn part_path(final_path: &Path) -> PathBuf {
+pub fn part_path(final_path: &Path) -> PathBuf {
     let mut s = final_path.as_os_str().to_owned();
     s.push(".haul");
     PathBuf::from(s)
@@ -434,6 +438,37 @@ pub fn split_largest(segs: &mut Vec<Segment>) -> Option<usize> {
     s.end = cut;
     segs.push(new);
     Some(segs.len() - 1)
+}
+
+/// How far ahead of a player's position the connection already on that part may be and still
+/// count as fetching it (else a new connection starts right at the position).
+pub const FOCUS_WINDOW: u64 = 24 << 20;
+const FOCUS_WORKERS: usize = 3;
+
+/// If nothing is fetching near `focus`, splits the range there; returns the new range's index.
+pub fn split_at_focus(segs: &mut Vec<Segment>, focus: u64) -> Option<usize> {
+    let idx = segs.iter().position(|s| s.start + s.done <= focus && focus < s.end)?;
+    let front = segs[idx].start + segs[idx].done;
+    if focus - front < FOCUS_WINDOW {
+        return None;
+    }
+    let end = segs[idx].end;
+    segs[idx].end = focus;
+    segs.push(Segment { start: focus, end, done: 0 });
+    Some(segs.len() - 1)
+}
+
+/// Bytes downloaded without a gap from `pos` (what a player can read right now).
+pub fn available(segs: &[Segment], pos: u64) -> u64 {
+    let mut at = pos;
+    loop {
+        let Some(s) = segs.iter().find(|s| s.start <= at && at < s.start + s.done) else { break };
+        at = s.start + s.done;
+        if at < s.end {
+            break;
+        }
+    }
+    at - pos
 }
 
 /// Runs one download until it completes, fails or is stopped. Errors are returned as text.
@@ -608,6 +643,34 @@ async fn run_once(id: u64, ctl: Arc<Control>) -> Result<(), Fail> {
         let job = job.clone();
         tasks.push(tokio::spawn(async move { worker(job, idx, resp).await }));
     }
+    // While a player is reading, extra connections fetch from where it reads.
+    let extra: Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<Result<(), Fail>>>>> = Default::default();
+    let focus_task = if resumable && size > 0 {
+        let (job, extra) = (job.clone(), extra.clone());
+        Some(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                if job.ctl.stopped() {
+                    return;
+                }
+                let focus = job.ctl.focus.load(Ordering::Relaxed);
+                if focus == u64::MAX {
+                    continue;
+                }
+                let busy = extra.lock().iter().filter(|h| !h.is_finished()).count();
+                if busy >= FOCUS_WORKERS {
+                    continue;
+                }
+                let idx = split_at_focus(&mut job.ctl.segments.lock(), focus);
+                if let Some(idx) = idx {
+                    let j = job.clone();
+                    extra.lock().push(tokio::spawn(async move { worker(j, idx, None).await }));
+                }
+            }
+        }))
+    } else {
+        None
+    };
     // Ranges were all complete already (e.g. crash right before rename).
     let mut result = Ok(());
     for t in tasks {
@@ -620,6 +683,21 @@ async fn run_once(id: u64, ctl: Arc<Control>) -> Result<(), Fail> {
                 ctl.stop.store(true, Ordering::Relaxed);
             }
             Err(e) => result = Err(Fail::Temporary(format!("worker crashed: {e}"))),
+        }
+    }
+    if let Some(t) = focus_task {
+        t.abort();
+    }
+    let extras: Vec<_> = std::mem::take(&mut *extra.lock());
+    for t in extras {
+        match t.await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                if result.is_ok() {
+                    result = Err(e);
+                }
+            }
+            Err(_) => {}
         }
     }
 
@@ -851,6 +929,24 @@ mod tests {
         assert_eq!(p[1].start, p[0].end);
         assert_eq!(plan(1000, 8).len(), 1);
         assert_eq!(plan(5 * 1024 * 1024, 8).len(), 2);
+    }
+
+    #[test]
+    fn focuses_where_the_player_reads() {
+        let mut segs = plan(800 << 20, 4); // 4 × 200 MB
+        segs[0].done = 10 << 20;
+        // Near the first range's front: its connection gets there soon, nothing changes.
+        assert_eq!(split_at_focus(&mut segs, 20 << 20), None);
+        // The end of the file (players read it for the index): a new range starts there.
+        let n = split_at_focus(&mut segs, 790 << 20).unwrap();
+        assert_eq!((segs[n].start, segs[n].end), (790 << 20, 800 << 20));
+        assert_eq!(segs[3].end, 790 << 20);
+        // Contiguous bytes from a position, across ranges.
+        let segs = vec![Segment { start: 0, end: 100, done: 100 }, Segment { start: 100, end: 200, done: 30 }, Segment { start: 200, end: 300, done: 100 }];
+        assert_eq!(available(&segs, 0), 130);
+        assert_eq!(available(&segs, 50), 80);
+        assert_eq!(available(&segs, 140), 0);
+        assert_eq!(available(&segs, 250), 50);
     }
 
     #[test]

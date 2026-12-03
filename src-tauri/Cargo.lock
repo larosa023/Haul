@@ -2180,13 +2180,14 @@ dependencies = [
 
 [[package]]
 name = "haul"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "bytes",
  "chrono",
  "clipboard-win",
+ "fs4",
  "futures-util",
  "hatchzip-core",
  "hex",

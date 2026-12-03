@@ -2,6 +2,7 @@
   import { debridName } from '../format.js';
   import Modal from './Modal.svelte';
   import Switch from './Switch.svelte';
+  import SpaceNote from './SpaceNote.svelte';
   import { api, isTauri, type TorrentMeta } from '../api';
   import { app, ui, toast, errorText, selectOnly } from '../state.svelte';
   import { bytes } from '../format.js';
@@ -96,6 +97,7 @@
     {/if}
   </div>
 
+  <SpaceNote dir={folder} size={selectedSize} name={meta.files.length === 1 ? meta.files[0][0] : ''} />
   <div class="fbar">
     <strong>{selectedCount} of {meta.files.length} files · {bytes(selectedSize)}</strong>
     <span class="grow"></span>

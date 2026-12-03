@@ -172,6 +172,49 @@ pub async fn rescan(id: u64) -> R<crate::safety::Report> {
         .map_err(|e| e.to_string())?
 }
 
+/// Plays a download in a video player, while it downloads.
+#[tauri::command]
+pub async fn play(id: u64) -> R<String> {
+    engine::play(id).await
+}
+
+/// Will a download of `size` fit in `dir` (and its extraction, for archives)?
+#[tauri::command]
+pub fn space_forecast(dir: String, size: u64, name: String) -> Option<crate::space::Forecast> {
+    let s = settings::get();
+    let dir = if dir.trim().is_empty() { s.download_dir.clone() } else { dir };
+    crate::space::forecast(std::path::Path::new(&paths::expand_env(&dir)), size, crate::extract::is_archive(&name), s.auto_extract, s.extract_in_place || s.delete_archive_after_extract)
+}
+
+/// What's already in the debrid account.
+#[tauri::command]
+pub async fn debrid_library() -> R<Vec<crate::debrid::CloudItem>> {
+    if !crate::debrid::active() {
+        return Err("Connect a debrid service in Settings → Debrid first".into());
+    }
+    crate::debrid::list().await
+}
+
+#[derive(serde::Deserialize)]
+pub struct CloudPick {
+    id: String,
+    name: String,
+    size: u64,
+    hash: String,
+}
+
+/// Downloads torrents from the debrid account.
+#[tauri::command]
+pub fn debrid_library_get(items: Vec<CloudPick>) -> Vec<u64> {
+    items.iter().map(|c| engine::add_from_cloud(&c.id, &c.name, c.size, &c.hash)).collect()
+}
+
+/// Removes a torrent from the debrid account.
+#[tauri::command]
+pub async fn debrid_library_delete(id: String) {
+    crate::debrid::delete(&id).await
+}
+
 /// Extracts a finished download's archives now (or continues a paused extraction).
 #[tauri::command]
 pub fn extract_now(id: u64, password: Option<String>) -> R<()> {

@@ -51,6 +51,12 @@
       <Icon name="search" size={17} />
       <span class="label">Search</span>
     </button>
+    {#if app.settings?.debridEnabled}
+      <button class="filter" class:on={ui.view === 'cloud'} onclick={() => (ui.view = 'cloud')} title="What's already in your debrid account">
+        <Icon name="cloud" size={17} />
+        <span class="label">Cloud</span>
+      </button>
+    {/if}
   </nav>
 
   <div class="spacer" data-tauri-drag-region></div>

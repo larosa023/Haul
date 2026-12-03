@@ -493,6 +493,9 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
         match kind {
             Kind::Http | Kind::Media => {
                 let running = rt().http.contains_key(id);
+                if should && !running && no_room(*id) {
+                    continue;
+                }
                 if should && !running {
                     start_http(*id);
                 } else if !should && running {
@@ -515,6 +518,9 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
                             it.note = "Torrents are stopped".into();
                         }
                     });
+                    continue;
+                }
+                if should && torrent::handle(&hash).is_none() && no_room(*id) {
                     continue;
                 }
                 if should {
@@ -597,6 +603,27 @@ fn set_error(id: u64, err: &str) {
     });
 }
 
+/// Pauses a download that won't fit on its drive, saying how much room it needs.
+fn no_room(id: u64) -> bool {
+    let Some(it) = model::with(|st| st.get(id).cloned()) else { return false };
+    if it.save_dir.is_empty() || it.size == 0 {
+        return false;
+    }
+    let Some(msg) = crate::space::problem(std::path::Path::new(&paths::expand_env(&it.save_dir)), it.size.saturating_sub(it.done)) else { return false };
+    model::with(|st| {
+        st.get_mut(id).map(|i| {
+            i.paused = true;
+            i.status = Status::Paused;
+            i.note = msg.clone();
+        })
+    });
+    notify::show(id, "Not enough space", &format!("{}: {msg}. Free some up, then resume it.", it.name), false);
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    true
+}
+
 fn start_http(id: u64) {
     let ctl = Control::new();
     model::with(|st| {
@@ -611,6 +638,52 @@ fn start_http(id: u64) {
     let handle = tauri::async_runtime::spawn(async move { if media { crate::media::run(id, c2).await } else { http::run(id, c2).await } });
     let tauri::async_runtime::JoinHandle::Tokio(handle) = handle;
     rt().http.insert(id, HttpTask { ctl, handle, last_bytes: 0 });
+}
+
+/// A running direct download's ranges (what's been fetched so far).
+pub fn http_segments(id: u64) -> Option<Vec<model::Segment>> {
+    rt().http.get(&id).map(|t| t.ctl.segments.lock().clone())
+}
+
+/// Tells a running direct download where a player is reading (u64::MAX: nobody).
+pub fn http_focus(id: u64, pos: u64) {
+    if let Some(t) = rt().http.get(&id) {
+        t.ctl.focus.store(pos, Ordering::Relaxed);
+    }
+}
+
+/// Opens a player on a download, while it downloads or after. Returns the player's name.
+pub async fn play(id: u64) -> Result<String, String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That download is gone")?;
+    if it.held {
+        emit("review", id);
+        return Err("This download is held for review: review it first".into());
+    }
+    let Some((file, name, size)) = crate::stream::pick(&it) else {
+        return Err(if it.kind == Kind::Debrid { "It can be played once the debrid service has it and Haul starts fetching it".into() } else { "There's no video or audio file in this download to play".into() });
+    };
+    // Finished: just open the file.
+    let path = match it.kind {
+        Kind::Torrent => std::path::Path::new(&it.save_dir).join(&name),
+        _ => it.file_path(),
+    };
+    let complete = it.status == Status::Completed || it.status == Status::Seeding;
+    let _ = size;
+    if complete && path.exists() {
+        tauri_plugin_opener::open_path(path.to_string_lossy().to_string(), None::<&str>).map_err(|e| e.to_string())?;
+        return Ok("your default player".into());
+    }
+    if it.kind == Kind::Http && (!it.resumable || it.size == 0) && it.status == Status::Downloading {
+        return Err("This server doesn't allow jumping around in the file, so it can only be played once it finishes".into());
+    }
+    // Start it now if it's waiting, first in line.
+    if it.paused || matches!(it.status, Status::Queued | Status::Paused) {
+        model::with(|st| st.get_mut(id).map(|i| i.priority = i.priority.max(1)));
+        resume(vec![id]);
+    }
+    let url = crate::stream::url(id, file, &name).await?;
+    let title = std::path::Path::new(&name).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(name);
+    crate::stream::launch(&url, &title)
 }
 
 fn stop_http(id: u64) {
@@ -1504,6 +1577,35 @@ pub async fn cancel_torrent(id: u64) {
 
 // ---------------------------------------------------------------- Real-Debrid torrents
 
+/// Downloads a torrent that's already in the debrid account (the cloud library). Its files
+/// come down like any debrid torrent; removing it from Haul leaves it in the account.
+pub fn add_from_cloud(cloud_id: &str, name: &str, size: u64, hash: &str) -> u64 {
+    if let Some(existing) = model::with(|st| st.items.iter().find(|i| i.debrid_id == cloud_id && i.status != Status::Error).map(|i| i.id)) {
+        return existing;
+    }
+    let id = model::with(|st| {
+        st.insert(Item {
+            kind: Kind::Debrid,
+            name: if name.is_empty() { "Debrid download".into() } else { name.to_string() },
+            source: if hash.len() >= 32 { format!("magnet:?xt=urn:btih:{hash}") } else { String::new() },
+            info_hash: hash.to_ascii_lowercase(),
+            debrid_id: cloud_id.to_string(),
+            debrid_keep: true,
+            size,
+            status: Status::Metadata,
+            ratio_limit: -1.0,
+            seed_time_limit: -1,
+            eta: -1,
+            ..Default::default()
+        })
+    });
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    start_debrid(id);
+    id
+}
+
 fn start_debrid(id: u64) {
     let h = tauri::async_runtime::spawn(async move {
         if let Err(e) = debrid_job(id).await {
@@ -1766,7 +1868,7 @@ pub async fn remove(ids: Vec<u64>, delete_files: bool) {
                 if let Some(h) = rt().debrid_jobs.remove(&id) {
                     h.abort();
                 }
-                if !it.debrid_id.is_empty() {
+                if !it.debrid_id.is_empty() && !it.debrid_keep {
                     debrid::delete(&it.debrid_id).await;
                 }
             }

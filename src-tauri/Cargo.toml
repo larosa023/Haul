@@ -1,6 +1,6 @@
 [package]
 name = "haul"
-version = "0.6.0"
+version = "0.7.0"
 description = "A clean download manager and torrent client for Windows"
 edition = "2021"
 rust-version = "1.80"
@@ -44,6 +44,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 webpki-roots = "1"
 # HatchZip's engine: extracting ZIP, 7z, RAR and tar, in place when space is short.
 hatchzip-core = { version = "0.1.12", features = ["rar"] }
+fs4 = "1.1"
 bytes = "1"
 tokio-util = { version = "0.7", features = ["io"] }
 

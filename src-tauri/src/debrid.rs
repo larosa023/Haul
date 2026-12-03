@@ -464,6 +464,80 @@ pub async fn select_files(id: &str, files: &[u64]) -> Result<(), String> {
     }
 }
 
+/// One torrent already in the debrid account ("cloud library").
+#[derive(Debug, Clone, Default, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudItem {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    /// "ready" (downloadable now), "working", "queued" or "error".
+    pub status: String,
+    pub progress: f64,
+    /// Unix time it was added (0 if the service doesn't say).
+    pub added: i64,
+    pub hash: String,
+}
+
+fn iso_time(v: &serde_json::Value) -> i64 {
+    match v {
+        serde_json::Value::Number(n) => n.as_i64().unwrap_or(0),
+        serde_json::Value::String(s) => chrono::DateTime::parse_from_rfc3339(s).map(|d| d.timestamp()).or_else(|_| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f").map(|d| d.and_utc().timestamp())).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn cloud_status(status: &str) -> &'static str {
+    match phase(status) {
+        Phase::Ready => "ready",
+        Phase::Failed(_) => "error",
+        _ if status == "queued" || status == "waiting_files_selection" => "queued",
+        _ => "working",
+    }
+}
+
+/// Everything in the account's torrent list, newest first.
+pub async fn list() -> Result<Vec<CloudItem>, String> {
+    let mut v = match service() {
+        Service::RealDebrid => rd_list().await?,
+        Service::AllDebrid => ad::list().await?,
+        Service::Premiumize => pm::list().await?,
+        Service::TorBox => tb::list().await?,
+    };
+    v.sort_by(|a, b| b.added.cmp(&a.added));
+    Ok(v)
+}
+
+async fn rd_list() -> Result<Vec<CloudItem>, String> {
+    let mut out = Vec::new();
+    for page in 1..=10 {
+        let t = rd_request(reqwest::Method::GET, &format!("/torrents?limit=200&page={page}"), None, None, &key()).await?;
+        if t.trim().is_empty() {
+            break;
+        }
+        let list: Vec<serde_json::Value> = serde_json::from_str(&t).map_err(|e| format!("Unexpected answer from Real-Debrid: {e}"))?;
+        let n = list.len();
+        out.extend(list.iter().map(parse_rd_item));
+        if n < 200 {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+pub fn parse_rd_item(t: &serde_json::Value) -> CloudItem {
+    let status = s_of(&t["status"]);
+    CloudItem {
+        id: s_of(&t["id"]),
+        name: s_of(&t["filename"]),
+        size: u_of(&t["bytes"]),
+        status: cloud_status(&status).into(),
+        progress: t["progress"].as_f64().unwrap_or(0.0),
+        added: iso_time(&t["added"]),
+        hash: s_of(&t["hash"]),
+    }
+}
+
 pub async fn delete(id: &str) {
     match service() {
         Service::RealDebrid => rd_delete(id).await,
@@ -672,6 +746,38 @@ mod ad {
     pub async fn delete(id: &str) {
         let _ = api("/v4/magnet/delete", &key(), vec![("id".into(), id.into())]).await;
     }
+
+    pub async fn list() -> Result<Vec<CloudItem>, String> {
+        let d = api("/v4.1/magnet/status", &key(), vec![]).await?;
+        Ok(parse_list(&d))
+    }
+
+    pub fn parse_list(d: &serde_json::Value) -> Vec<CloudItem> {
+        d["magnets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                let code = m["statusCode"].as_u64().unwrap_or(0);
+                let size = u_of(&m["size"]);
+                CloudItem {
+                    id: s_of(&m["id"]),
+                    name: s_of(&m["filename"]),
+                    size,
+                    status: match code {
+                        4 => "ready",
+                        0 => "queued",
+                        1..=3 => "working",
+                        _ => "error",
+                    }
+                    .into(),
+                    progress: if code == 4 { 100.0 } else if size > 0 { u_of(&m["downloaded"]) as f64 * 100.0 / size as f64 } else { 0.0 },
+                    added: iso_time(&m["uploadDate"]),
+                    hash: s_of(&m["hash"]),
+                }
+            })
+            .collect()
+    }
 }
 
 /// Premiumize (https://www.premiumize.me).
@@ -794,6 +900,35 @@ mod pm {
         Ok(info)
     }
 
+    pub async fn list() -> Result<Vec<CloudItem>, String> {
+        let v = get("/transfer/list", &key(), &[]).await?;
+        Ok(v["transfers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|t| {
+                let src = s_of(&t["src"]);
+                let hash = src.to_ascii_lowercase().split("btih:").nth(1).map(|h| h.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>()).unwrap_or_default();
+                let st = s_of(&t["status"]);
+                CloudItem {
+                    id: format!("{}|{hash}", s_of(&t["id"])),
+                    name: s_of(&t["name"]),
+                    size: 0,
+                    status: match st.as_str() {
+                        "finished" | "seeding" => "ready",
+                        "waiting" | "queued" => "queued",
+                        "error" | "timeout" | "deleted" | "banned" => "error",
+                        _ => "working",
+                    }
+                    .into(),
+                    progress: t["progress"].as_f64().unwrap_or(0.0) * 100.0,
+                    added: 0,
+                    hash,
+                }
+            })
+            .collect())
+    }
+
     pub async fn delete(id: &str) {
         let tid = id.split('|').next().unwrap_or(id);
         let _ = post("/transfer/delete", &key(), &[("id", tid)]).await;
@@ -868,6 +1003,36 @@ mod tb {
 
     fn files_of(d: &serde_json::Value) -> Vec<(u64, String, u64)> {
         d["files"].as_array().into_iter().flatten().map(|f| (u_of(&f["id"]), s_of(&f["name"]), u_of(&f["size"]))).collect()
+    }
+
+    pub async fn list() -> Result<Vec<CloudItem>, String> {
+        let d = get("/torrents/mylist", &key(), &[("bypass_cache", "true")]).await?;
+        Ok(d.as_array()
+            .into_iter()
+            .flatten()
+            .map(|t| {
+                let state = s_of(&t["download_state"]).to_ascii_lowercase();
+                let finished = t["download_finished"].as_bool().unwrap_or(false) && t["download_present"].as_bool().unwrap_or(true);
+                CloudItem {
+                    id: format!("t:{}", s_of(&t["id"])),
+                    name: s_of(&t["name"]),
+                    size: u_of(&t["size"]),
+                    status: if finished {
+                        "ready"
+                    } else if state.contains("error") || state.contains("failed") || state.contains("stalled") {
+                        "error"
+                    } else if state.contains("queue") {
+                        "queued"
+                    } else {
+                        "working"
+                    }
+                    .into(),
+                    progress: t["progress"].as_f64().unwrap_or(0.0) * 100.0,
+                    added: iso_time(&t["created_at"]),
+                    hash: s_of(&t["hash"]),
+                }
+            })
+            .collect())
     }
 
     /// Ids are "t:<torrent id>" or "w:<web download id>".
@@ -979,6 +1144,20 @@ mod tb {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_cloud_lists() {
+        let rd = super::parse_rd_item(&serde_json::json!({"id":"ABC","filename":"Movie.mkv","hash":"aa","bytes":1000,"progress":100,"status":"downloaded","added":"2026-11-30T05:12:03.000Z"}));
+        assert_eq!(rd.status, "ready");
+        assert_eq!(rd.size, 1000);
+        assert!(rd.added > 1_700_000_000);
+        let w = super::parse_rd_item(&serde_json::json!({"id":"X","status":"downloading","progress":40.5}));
+        assert_eq!(w.status, "working");
+        let ad = super::ad::parse_list(&serde_json::json!({"magnets":[{"id":7,"filename":"A","size":200,"downloaded":50,"statusCode":1,"uploadDate":1764480000},{"id":8,"filename":"B","size":10,"statusCode":4}]}));
+        assert_eq!(ad.len(), 2);
+        assert_eq!((ad[0].id.as_str(), ad[0].status.as_str(), ad[0].progress as u32), ("7", "working", 25));
+        assert_eq!(ad[1].status, "ready");
+    }
+
     use super::*;
 
     /// Real network, on CI (HAUL_TEST_NET=1): each service's account endpoint answers a wrong

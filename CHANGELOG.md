@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- **Cloud library**: a new **Cloud** page lists everything already in your debrid account (Real-Debrid, AllDebrid, Premiumize or TorBox) with size, status and when it was added. **Download** brings any of it down at full speed without searching again; it stays in the account when you remove it from Haul. Delete things from the account there too (asks first).
+- **Watch while downloading**: **Play** (in the details panel and the right-click menu) opens a video or song before it finishes. Haul hands VLC, mpv, PotPlayer or MPC-HC/BE (or your browser if none is installed) a private link on your PC; when the player reads a part that isn't there yet, Haul fetches that part first: torrents through prioritized pieces, direct and debrid downloads through extra connections where the player is reading (the end of the file too, which players read first). Paused or queued downloads start when you press Play. Finished downloads just open.
+- **Space check**: the New download and torrent file windows show the free space on the target drive and warn when the download won't fit, or when there won't be room to extract it afterwards (or that Haul will extract it in place). A download that won't fit isn't started: it's paused with how much more room it needs, and you get a notification, instead of failing partway with a full drive. 1 GB is always left free.
+
 ## 0.6.0
 
 **Built-in extractor, with HatchZip's engine**

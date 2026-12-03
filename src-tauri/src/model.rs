@@ -127,6 +127,8 @@ pub struct Item {
     pub debrid_files: Vec<u64>,
     /// The download link was already renewed once after failing.
     pub debrid_renewed: bool,
+    /// Pulled from the debrid cloud library: removing it from Haul leaves it in the account.
+    pub debrid_keep: bool,
 
     // Video / music (yt-dlp)
     pub media: Option<crate::media::MediaOptions>,
@@ -227,6 +229,7 @@ impl Item {
             "extractState": self.extract_state,
             "extracting": crate::extract::running(self.id).map(|(d, t, p)| (d, t, p)),
             "local": self.local,
+            "debridId": self.debrid_id,
         })
     }
 }

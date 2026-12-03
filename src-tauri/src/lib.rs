@@ -24,6 +24,8 @@ mod paths;
 mod settings;
 mod safety;
 mod deepscan;
+mod space;
+mod stream;
 mod search;
 mod sorter;
 mod tools;
@@ -366,6 +368,11 @@ pub fn run() {
             commands::rescan,
             commands::set_vt_key,
             commands::set_mb_key,
+            commands::debrid_library,
+            commands::debrid_library_get,
+            commands::debrid_library_delete,
+            commands::space_forecast,
+            commands::play,
             commands::extract_now,
             commands::extract_stop,
             commands::set_extract_menu,
