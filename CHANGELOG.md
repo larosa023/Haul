@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- **Removed the HatchZip extractor** from 0.6.0 for now (it didn't work reliably). Haul extracts archives the way it did before 0.6.0, with the "Extract finished archives" and "Delete the archive after extracting" settings. The Extract button, pause/resume, in-place extraction, the password prompt and "Extract with Haul" in the right-click menu are gone with it; Haul removes that right-click entry if you had turned it on.
+- Debrid downloads that fail with "The server refused access (the link may have expired)": **Retry** now gets a fresh link from the debrid service (it reused the expired one, so it kept failing), and a download resumed later can get a fresh link again automatically.
+
 ## 0.7.0
 
 - **Cloud library**: a new **Cloud** page lists everything already in your debrid account (Real-Debrid, AllDebrid, Premiumize or TorBox) with size, status and when it was added. **Download** brings any of it down at full speed without searching again; it stays in the account when you remove it from Haul. Delete things from the account there too (asks first).

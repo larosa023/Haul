@@ -145,10 +145,6 @@ pub struct Item {
     pub notified: bool,
     /// Flagged by the safety scan and paused until the user reviews it (Continue or Delete).
     pub held: bool,
-    /// Extraction: "" (not tried), "running", "paused", "password", "nospace", "error", "done".
-    pub extract_state: String,
-    /// Added from the "Extract with Haul" menu (a file already on the PC, not a download).
-    pub local: bool,
 
     // Live values (not meaningful across restarts)
     #[serde(skip)]
@@ -226,9 +222,6 @@ impl Item {
             "safety": self.safety,
             "held": self.held,
             "scanning": self.scan_progress(),
-            "extractState": self.extract_state,
-            "extracting": crate::extract::running(self.id).map(|(d, t, p)| (d, t, p)),
-            "local": self.local,
             "debridId": self.debrid_id,
         })
     }

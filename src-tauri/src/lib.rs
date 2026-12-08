@@ -1,4 +1,3 @@
-#![recursion_limit = "256"]
 mod assoc;
 mod bridge;
 mod clipboard;
@@ -223,6 +222,7 @@ pub fn run() {
                 // First run takes over magnet / .torrent; later runs only keep Haul's own
                 // entries pointing at this exe (in case it moved).
                 let _ = assoc::register(!s.initialized);
+                assoc::remove_extract_menu();
             }
             if !s.initialized {
                 settings::update(|s| s.initialized = true);
@@ -373,9 +373,6 @@ pub fn run() {
             commands::debrid_library_delete,
             commands::space_forecast,
             commands::play,
-            commands::extract_now,
-            commands::extract_stop,
-            commands::set_extract_menu,
             commands::safety_cancel,
             commands::safety_release,
             commands::safety_export,

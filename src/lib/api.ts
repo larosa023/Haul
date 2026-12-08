@@ -49,12 +49,6 @@ export interface Item {
   held: boolean;
   /** While a safety scan runs: [files checked, files in all]. */
   scanning: [number, number] | null;
-  /** Extraction: '' (not tried), running, paused, password, nospace, error or done. */
-  extractState: '' | 'running' | 'paused' | 'password' | 'nospace' | 'error' | 'done';
-  /** While extracting: [bytes done, bytes in all, freeing the archive as it goes]. */
-  extracting: [number, number, boolean] | null;
-  /** Added with "Extract with Haul" (a file already on the PC). */
-  local: boolean;
   /** Its id in the debrid account. */
   debridId: string;
 }
@@ -152,8 +146,6 @@ export interface Settings {
   rules: Rule[];
   autoExtract: boolean;
   deleteArchiveAfterExtract: boolean;
-  extractInPlace: boolean;
-  extractMenu: boolean;
   downLimit: number;
   upLimit: number;
   altDownLimit: number;
@@ -500,9 +492,6 @@ export const api = {
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
   play: (id: number) => call<string>('play', { id }),
   spaceForecast: (dir: string, size: number, name: string) => call<SpaceForecast | null>('space_forecast', { dir, size, name }),
-  extractNow: (id: number, password?: string) => call<void>('extract_now', { id, password: password ?? null }),
-  extractStop: (id: number) => call<boolean>('extract_stop', { id }),
-  setExtractMenu: (on: boolean) => call<Settings>('set_extract_menu', { on }),
   safetyRelease: (id: number) => call<void>('safety_release', { id }),
   safetyExport: (id: number) => call<string>('safety_export', { id }),
   defenderHealth: () => call<DefenderHealth>('defender_health'),

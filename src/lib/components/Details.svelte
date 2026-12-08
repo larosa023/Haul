@@ -6,11 +6,10 @@
   import SegmentMap from './SegmentMap.svelte';
   import Safety from './Safety.svelte';
   import { api, type Item, type TorrentFile } from '../api';
-  import { app, ui, history, selection, selectedItems, toast, errorText, extractNow, play } from '../state.svelte';
+  import { app, ui, history, selection, selectedItems, toast, errorText, play } from '../state.svelte';
   import { bytes, date, duration, percent, statusLabel, speed, eta } from '../format.js';
   const isMedia = (n: string) => /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(n);
   const canPlay = (i: Item) => !i.held && (i.kind === 'http' ? isMedia(i.fileName || i.name) : i.kind === 'torrent' && (i.category === 'Video' || i.category === 'Music' || isMedia(i.name))) && i.status !== 'error' && i.status !== 'metadata';
-  const isArchive = (n: string) => /\.(zip|7z|rar|tar|tgz|tar\.gz|001)$/i.test(n);
 
   const sel = $derived(selectedItems());
   const it = $derived(sel.length === 1 ? sel[0] : null);
@@ -188,22 +187,6 @@
         {#if canPlay(it) && !(it.status === 'completed' || it.status === 'seeding')}
           <div class="xbox play">
             <div class="xh"><Icon name="play" size={15} /><span class="muted" title="Haul fetches the part your player needs first, so it can start before the download finishes.">Watch it now, before it finishes</span><span class="grow"></span><button class="btn sm primary" onclick={() => play(it.id)}><Icon name="play" size={13} />Play</button></div>
-          </div>
-        {/if}
-        {#if (it.status === 'completed' || it.status === 'seeding') && !it.held && (it.extracting || (it.extractState !== 'done' && (it.kind === 'torrent' || isArchive(it.fileName || it.name))))}
-          <div class="xbox" class:on={!!it.extracting}>
-            {#if it.extracting}
-              {@const pct = it.extracting[1] ? Math.min(100, (it.extracting[0] / it.extracting[1]) * 100) : 0}
-              <div class="xh"><Icon name="archive" size={15} /><b>Extracting… {pct.toFixed(0)}%</b><span class="muted">{bytes(it.extracting[0])} of {bytes(it.extracting[1])}{it.extracting[2] ? ' · freeing the archive as it goes' : ''}</span><span class="grow"></span><button class="btn sm ghost" onclick={() => api.extractStop(it.id)}><Icon name="pause" size={13} />Pause</button></div>
-              <div class="xbar"><span style="width:{pct}%"></span></div>
-            {:else}
-              <div class="xh">
-                <Icon name="archive" size={15} />
-                <span class="muted">{it.extractState === 'paused' ? 'Extraction paused. It continues where it stopped.' : it.extractState === 'password' ? 'The archive needs a password.' : it.extractState === 'nospace' || it.extractState === 'error' ? it.note : it.extractState === 'running' ? 'Extraction was interrupted. It continues where it stopped.' : 'Extract with Haul: in place when space is short, then scanned.'}</span>
-                <span class="grow"></span>
-                <button class="btn sm" onclick={() => extractNow(it.id)}>{it.extractState === 'password' ? 'Enter password' : it.extractState === 'paused' || it.extractState === 'running' ? 'Continue' : it.extractState === 'nospace' || it.extractState === 'error' ? 'Try again' : 'Extract'}</button>
-              </div>
-            {/if}
           </div>
         {/if}
         <div class="grid">
@@ -386,13 +369,6 @@
   .maplbl { font-size: 11px; }
   .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .safe { max-width: 620px; align-self: flex-start; }
-  .xbox { max-width: 620px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
-  .xbox.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-  .xh { display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
-  .xh .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .xh .grow { flex: 1; }
-  .xbar { height: 5px; border-radius: 5px; background: var(--surface-strong); overflow: hidden; }
-  .xbar span { display: block; height: 100%; background: var(--accent); transition: width 0.4s; box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
   div.safe { align-self: stretch; }
   .grid { display: grid; grid-template-columns: 110px 1fr; gap: 7px 14px; font-size: 12.5px; align-items: baseline; }
   .k { color: var(--text-3); }

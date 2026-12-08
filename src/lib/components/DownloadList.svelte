@@ -89,7 +89,6 @@
 
   function sub(it: Item) {
     if (it.status === 'error') return it.error;
-    if (it.extracting) return `Extracting… ${it.extracting[1] ? Math.floor((it.extracting[0] / it.extracting[1]) * 100) : 0}%${it.extracting[2] ? ' · freeing the archive as it goes' : ''}`;
     if (it.note) return it.note;
     if (it.hashState === 'ok') return 'SHA-256 verified';
     if (it.kind === 'torrent' && (it.status === 'downloading' || it.status === 'seeding')) return `${it.peers} peers${it.speedUp ? ` · ↑ ${speed(it.speedUp)}` : ''}`;

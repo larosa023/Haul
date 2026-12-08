@@ -13,7 +13,6 @@ type Dialog =
   | { kind: 'grab'; url?: string }
   | { kind: 'hf'; input?: string }
   | { kind: 'review'; id: number }
-  | { kind: 'password'; id: number; wrong: boolean; name: string }
   | null;
 
 export const app = $state({
@@ -178,10 +177,6 @@ export function listenAll() {
   });
   on<ToolsState>('tools', (t) => (app.tools = t));
   on<number>('review', (id) => openReview(id));
-  on<{ id: number; wrong: boolean; name: string }>('extract-password', (p) => {
-    if (ui.dialog) toast(`${p.name} needs a password`, 'info', 12000, { label: 'Enter it', run: () => (ui.dialog = { kind: 'password', ...p }) });
-    else ui.dialog = { kind: 'password', ...p };
-  });
   on<{ url: string }>('clipboard-link', ({ url }) => {
     if (!ui.dialog) ui.clipboard = url;
   });
@@ -196,20 +191,6 @@ export async function play(id: number) {
   try {
     const who = await api.play(id);
     toast(`Opening in ${who}`, 'info', 3000);
-  } catch (e) {
-    toast(errorText(e), 'error');
-  }
-}
-
-/** Extracts a download now, or asks for its password first if it needs one. */
-export async function extractNow(id: number) {
-  const it = app.items[id];
-  if (it?.extractState === 'password') {
-    ui.dialog = { kind: 'password', id, wrong: false, name: it.name };
-    return;
-  }
-  try {
-    await api.extractNow(id);
   } catch (e) {
     toast(errorText(e), 'error');
   }

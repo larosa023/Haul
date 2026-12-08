@@ -24,7 +24,7 @@
   {#if !fc.fits}
     <p class="sp bad"><Icon name="alert" size={14} />Not enough space: this needs {bytes(size)} and the drive has {bytes(fc.free)} free. Haul won't start it until there's room.</p>
   {:else if !fc.extractFits}
-    <p class="sp warn"><Icon name="alert" size={14} />It fits ({bytes(fc.free)} free), but there won't be room to extract it afterwards. Turn on “Extract in place when space is short” in Settings › Sorting, or free up {bytes(size)} more.</p>
+    <p class="sp warn"><Icon name="alert" size={14} />It fits ({bytes(fc.free)} free), but there won't be room to extract it afterwards: free up about {bytes(size)} more, or extract it somewhere else.</p>
   {:else if fc.inPlaceNeeded}
     <p class="sp info"><Icon name="info" size={14} />{bytes(fc.free)} free: enough to download it, then Haul extracts it in place (freeing the archive as it goes).</p>
   {:else}

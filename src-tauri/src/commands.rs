@@ -183,7 +183,7 @@ pub async fn play(id: u64) -> R<String> {
 pub fn space_forecast(dir: String, size: u64, name: String) -> Option<crate::space::Forecast> {
     let s = settings::get();
     let dir = if dir.trim().is_empty() { s.download_dir.clone() } else { dir };
-    crate::space::forecast(std::path::Path::new(&paths::expand_env(&dir)), size, crate::extract::is_archive(&name), s.auto_extract, s.extract_in_place || s.delete_archive_after_extract)
+    crate::space::forecast(std::path::Path::new(&paths::expand_env(&dir)), size, crate::extract::is_archive(&name), s.auto_extract, false)
 }
 
 /// What's already in the debrid account.
@@ -213,25 +213,6 @@ pub fn debrid_library_get(items: Vec<CloudPick>) -> Vec<u64> {
 #[tauri::command]
 pub async fn debrid_library_delete(id: String) {
     crate::debrid::delete(&id).await
-}
-
-/// Extracts a finished download's archives now (or continues a paused extraction).
-#[tauri::command]
-pub fn extract_now(id: u64, password: Option<String>) -> R<()> {
-    engine::extract_now(id, password.filter(|p| !p.is_empty()))
-}
-
-/// Pauses a running extraction; it continues from there next time.
-#[tauri::command]
-pub fn extract_stop(id: u64) -> bool {
-    crate::extract::stop(id)
-}
-
-/// Adds or removes "Extract with Haul" in the right-click menu of archives.
-#[tauri::command]
-pub fn set_extract_menu(on: bool) -> R<Settings> {
-    assoc::set_extract_menu(on).map_err(|e| format!("Couldn't change the right-click menu: {e}"))?;
-    Ok(settings::update(|s| s.extract_menu = on))
 }
 
 /// Stops a running safety scan (what was checked so far is kept, marked as partly scanned).
@@ -854,14 +835,6 @@ pub fn handle_args(args: Vec<String>) {
                 return;
             }
             "--show" => show = true,
-            "--extract" => {
-                if let Some(p) = iter.next() {
-                    show = true;
-                    if let Err(e) = engine::add_local_archive(std::path::Path::new(&p)) {
-                        engine::toast(e, "error");
-                    }
-                }
-            }
             other if other.starts_with('-') => {}
             other => {
                 let other = other.to_string();
