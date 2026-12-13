@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- **Force recheck** for torrents (right-click menu, also for several torrents at once): Haul's torrent engine re-hashes the files on disk against the torrent's piece hashes, ignoring its saved record of what it had, so it finds files that were changed, damaged or deleted outside Haul. Good pieces are kept; missing or damaged ones are downloaded again. While it runs the torrent shows **Checking… %** and the action is greyed out. A torrent you paused stays paused afterwards; an active one carries on and fetches what's missing. Pausing during the check lets the check finish, then pauses. If it can't run (for example the saved .torrent file is gone), the torrent shows "Recheck failed:" with the reason, and you can run it again.
+- A finished torrent that a recheck finds incomplete is no longer marked finished: it downloads the missing pieces and is checked and announced again when done.
+- Torrents start even on a PC with IPv6 turned off completely (the engine falls back to IPv4 instead of failing).
+
 ## 0.8.0
 
 **Polish: faster, lighter, safer**
