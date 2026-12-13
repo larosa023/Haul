@@ -374,6 +374,7 @@ pub fn run() {
             commands::debrid_library_delete,
             commands::space_forecast,
             commands::play,
+            commands::force_recheck,
             commands::safety_cancel,
             commands::safety_release,
             commands::safety_export,

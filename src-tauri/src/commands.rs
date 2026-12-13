@@ -172,6 +172,12 @@ pub async fn rescan(id: u64) -> R<crate::safety::Report> {
         .map_err(|e| e.to_string())?
 }
 
+/// Force Recheck: verifies a torrent's files against its piece hashes.
+#[tauri::command]
+pub async fn force_recheck(id: u64) -> R<()> {
+    engine::force_recheck(id).await
+}
+
 /// Plays a download in a video player, while it downloads.
 #[tauri::command]
 pub async fn play(id: u64) -> R<String> {

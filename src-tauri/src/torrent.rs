@@ -306,6 +306,14 @@ pub async fn unpause(hash: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Force recheck with the engine's own piece verification (see librqbit's
+/// `Session::force_recheck`). With `keep_paused` it stays paused afterwards.
+pub async fn force_recheck(hash: &str, keep_paused: bool) -> anyhow::Result<()> {
+    let s = session().context("The torrent engine isn't running")?;
+    let h = handle(hash).context("The torrent isn't loaded")?;
+    s.force_recheck(&h, keep_paused).await.map_err(|e| anyhow::anyhow!("{e:#}"))
+}
+
 pub async fn remove(hash: &str, delete_files: bool) {
     if let (Some(s), Some(id)) = (session(), id_of(hash)) {
         let _ = s.delete(id, delete_files).await;
@@ -484,6 +492,108 @@ mod real {
 
     /// Real network: fetch metadata for Big Buck Bunny (public domain) and download a few MB
     /// with encryption preferred. Only runs with HAUL_TEST_TORRENT=1 (CI).
+    /// Force Recheck through the engine, offline: a torrent made from local files, with
+    /// fastresume on as in Haul, checked intact, then with a corrupted piece and a missing file,
+    /// kept paused and then left to go active.
+    #[test]
+    fn force_recheck_finds_damaged_and_missing_pieces() {
+        use librqbit::{AddTorrentOptions, CreateTorrentOptions, Session, SessionOptions, SessionPersistenceConfig};
+        let dir = std::env::temp_dir().join(format!("haul-recheck-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = dir.join("data").join("Show");
+        std::fs::create_dir_all(&data).unwrap();
+        // 3 MB + 1 MB of varied bytes, 256 KB pieces (16 pieces).
+        let bytes = |n: usize, seed: u32| -> Vec<u8> { (0..n as u32).map(|i| (i.wrapping_mul(2654435761).wrapping_add(seed) >> 13) as u8).collect() };
+        std::fs::write(data.join("episode1.mkv"), bytes(3 << 20, 7)).unwrap();
+        std::fs::write(data.join("extras.bin"), bytes(1 << 20, 99)).unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+            let t = librqbit::create_torrent(&data, CreateTorrentOptions { name: Some("Show"), trackers: vec![], piece_length: Some(256 << 10) }, &spawner).await.unwrap();
+            let torrent = t.as_bytes().unwrap();
+            let session = Session::new_with_opts(
+                dir.join("out"),
+                SessionOptions {
+                    dht: None,
+                    listen: None,
+                    ipv4_only: true,
+                    disable_trackers: true,
+                    disable_local_service_discovery: true,
+                    fastresume: true,
+                    persistence: Some(SessionPersistenceConfig::Json { folder: Some(dir.join("session")) }),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let opts = AddTorrentOptions { paused: true, overwrite: true, output_folder: Some(data.to_string_lossy().to_string()), ..Default::default() };
+            let h = session.add_torrent(librqbit::AddTorrent::from_bytes(torrent), Some(opts)).await.unwrap().into_handle().unwrap();
+            // Waits for a check to end; returns the highest progress seen while checking.
+            async fn settle(h: &ManagedTorrentHandle) -> (librqbit::TorrentStats, u64, bool) {
+                let (mut seen, mut checked) = (0u64, false);
+                for _ in 0..600 {
+                    let st = h.stats();
+                    if let librqbit::TorrentStatsState::Initializing { .. } = st.state {
+                        checked = true;
+                        seen = seen.max(st.progress_bytes);
+                    } else {
+                        return (st, seen, checked);
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                panic!("the check never finished");
+            }
+            let total = 4u64 << 20;
+            let (st, _, _) = settle(&h).await;
+            assert!(st.finished && st.progress_bytes == total, "added intact: {st:?}");
+
+            // 1. Intact data, torrent paused: everything verifies, and it stays paused.
+            session.force_recheck(&h, true).await.unwrap();
+            let (st, _, checked) = settle(&h).await;
+            assert!(checked, "a check ran");
+            assert!(matches!(st.state, librqbit::TorrentStatsState::Paused), "stays paused: {:?}", st.state);
+            assert!(st.finished && st.progress_bytes == total, "intact: {st:?}");
+            assert!(h.is_paused());
+
+            // 2. Damage one piece and delete a file. The saved piece record still says
+            //    "complete" (that's why a recheck is needed)...
+            let mut ep = std::fs::read(data.join("episode1.mkv")).unwrap();
+            for b in &mut ep[(1 << 20) + 5000..(1 << 20) + 6000] {
+                *b ^= 0xFF;
+            }
+            std::fs::write(data.join("episode1.mkv"), ep).unwrap();
+            std::fs::remove_file(data.join("extras.bin")).unwrap();
+            assert!(h.stats().finished, "before the recheck the engine still believes it's complete");
+            // ...the recheck finds the truth: the damaged piece and the missing file's 4 pieces.
+            session.force_recheck(&h, true).await.unwrap();
+            let (st, _, _) = settle(&h).await;
+            assert!(matches!(st.state, librqbit::TorrentStatsState::Paused), "a paused torrent stays paused: {:?}", st.state);
+            assert!(!st.finished, "{st:?}");
+            assert_eq!(st.progress_bytes, total - (256 << 10) - (1 << 20), "keeps the 11 good pieces, marks 5 for download");
+            let mut per_file = st.file_progress.clone();
+            per_file.sort();
+            assert_eq!(per_file, vec![0, (3 << 20) - (256 << 10)], "the missing file has nothing; the damaged one lost one piece");
+
+            // 3. Already checking: refused.
+            session.force_recheck(&h, true).await.unwrap();
+            let again = session.force_recheck(&h, true).await;
+            assert!(again.is_err() || !matches!(h.stats().state, librqbit::TorrentStatsState::Initializing { .. }), "{again:?}");
+            settle(&h).await;
+
+            // 4. Active torrent: after the check it goes live to fetch the missing pieces.
+            session.force_recheck(&h, false).await.unwrap();
+            let (st, _, _) = settle(&h).await;
+            assert!(matches!(st.state, librqbit::TorrentStatsState::Live), "an active torrent resumes: {:?}", st.state);
+            assert!(!st.finished && !h.is_paused());
+            // A recheck of a live torrent pauses it for the check, then resumes it.
+            session.force_recheck(&h, false).await.unwrap();
+            let (st, _, checked) = settle(&h).await;
+            assert!(checked && matches!(st.state, librqbit::TorrentStatsState::Live), "{:?}", st.state);
+            session.stop().await;
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn real_torrent() {
         if std::env::var("HAUL_TEST_TORRENT").is_err() {

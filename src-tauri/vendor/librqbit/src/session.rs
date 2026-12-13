@@ -1666,6 +1666,28 @@ impl Session {
         Ok(())
     }
 
+    /// Haul: force recheck (see `ManagedTorrent::reset_for_recheck`). A live torrent is paused
+    /// first. With `keep_paused` it stays paused after the check; otherwise it goes live and
+    /// downloads whatever the check found missing.
+    pub async fn force_recheck(
+        self: &Arc<Self>,
+        handle: &ManagedTorrentHandle,
+        keep_paused: bool,
+    ) -> anyhow::Result<()> {
+        if handle.live().is_some() {
+            handle.pause()?;
+        }
+        handle.reset_for_recheck()?;
+        let peer_rx = if keep_paused {
+            None
+        } else {
+            self.make_peer_rx_managed_torrent(handle, true)
+        };
+        handle.start(peer_rx, keep_paused)?;
+        self.try_update_persistence_metadata(handle).await;
+        Ok(())
+    }
+
     pub async fn update_only_files(
         self: &Arc<Self>,
         handle: &ManagedTorrentHandle,

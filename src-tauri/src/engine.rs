@@ -53,6 +53,8 @@ struct Runtime {
     retry_at: HashMap<u64, Instant>,
     /// Finished items whose after-steps (hash, extract, notify) are running.
     finishing: HashSet<u64>,
+    /// Torrents in a Force Recheck: the queue leaves them alone until the check is done.
+    rechecking: HashSet<u64>,
     /// What the UI last got, to only send changes.
     sent: HashMap<u64, u64>,
     /// Source bytes for torrents added from a file, until their metadata is read.
@@ -291,6 +293,7 @@ async fn tick(dt: f64) {
             }
             entry.1
         };
+        let recheck_ended = stv.state != "checking" && rt().rechecking.remove(&id);
         let just_finished = model::with(|st| {
             let Some(it) = st.get_mut(id) else { return false };
             it.size = stv.total;
@@ -303,6 +306,15 @@ async fn tick(dt: f64) {
             }
             it.eta = stv.total.saturating_sub(stv.done).checked_div(stv.down).map(|s| s as i64).unwrap_or(-1);
             let was_finished = it.is_finished();
+            // A Force Recheck that just ended: if pieces turned out missing, the download isn't
+            // done any more (it finishes, and is checked and announced, again later).
+            if stv.state != "checking" && recheck_ended && !stv.finished && it.finished_at > 0 {
+                it.finished_at = 0;
+                it.notified = false;
+                if it.is_finished() {
+                    it.status = if it.paused { Status::Paused } else { Status::Queued };
+                }
+            }
             match stv.state {
                 "error" => {
                     it.status = Status::Error;
@@ -319,6 +331,10 @@ async fn tick(dt: f64) {
                     if stv.finished && it.status == Status::Seeding {
                         it.status = Status::Completed;
                     }
+                    // A check that ended paused: show what it is now.
+                    if it.status == Status::Checking {
+                        it.status = if stv.finished { Status::Completed } else if it.paused { Status::Paused } else { Status::Queued };
+                    }
                 }
             }
             if stv.finished && it.finished_at == 0 {
@@ -328,6 +344,19 @@ async fn tick(dt: f64) {
         });
         if just_finished {
             mark_finished(id);
+        }
+        // Paused while its recheck ran, but the check went on to start it: pause it now.
+        if recheck_ended && stv.state == "live" && model::with(|st| st.get(id).is_some_and(|i| i.paused)) {
+            torrent::pause(&hash).await;
+            model::with(|st| {
+                if let Some(i) = st.get_mut(id) {
+                    if !i.is_finished() {
+                        i.status = Status::Paused;
+                    }
+                    i.speed_down = 0;
+                    i.speed_up = 0;
+                }
+            });
         }
     }
 
@@ -508,6 +537,10 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
             // Followed by its own job (it's downloading on Real-Debrid's side).
             Kind::Debrid => {}
             Kind::Torrent => {
+                // Its Force Recheck decides whether it runs afterwards.
+                if rt().rechecking.contains(id) {
+                    continue;
+                }
                 let hash = model::with(|st| st.get(*id).map(|i| i.info_hash.clone())).unwrap_or_default();
                 if !engine_running {
                     model::with(|st| {
@@ -554,6 +587,9 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
         if !engine_running {
             break;
         }
+        if rt().rechecking.contains(&id) {
+            continue;
+        }
         if paused || active_seeds >= max_seeds {
             torrent::pause(&hash).await;
             model::with(|st| {
@@ -573,7 +609,7 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
     // Paused items show as Paused.
     model::with(|st| {
         for it in st.items.iter_mut() {
-            if it.paused && !it.is_finished() && it.status != Status::Error && it.status != Status::Paused {
+            if it.paused && !it.is_finished() && !matches!(it.status, Status::Error | Status::Paused | Status::Checking) {
                 it.status = Status::Paused;
                 it.speed_down = 0;
                 it.speed_up = 0;
@@ -1410,6 +1446,68 @@ pub async fn cancel_torrent(id: u64) {
 
 // ---------------------------------------------------------------- Real-Debrid torrents
 
+/// Force Recheck: re-verifies a torrent's files on disk against its piece hashes (the engine's
+/// own check, with the saved piece record thrown away). Valid pieces are kept; missing or
+/// corrupted ones are downloaded again. A torrent the user paused stays paused afterwards;
+/// an active one carries on and fetches what's missing.
+pub async fn force_recheck(id: u64) -> Result<(), String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That torrent is gone")?;
+    if it.kind != Kind::Torrent || it.info_hash.is_empty() {
+        return Err("Only torrents can be rechecked".into());
+    }
+    if it.status == Status::Metadata || it.file_prio.is_empty() {
+        return Err("Haul is still getting this torrent's file list; recheck it once that's done".into());
+    }
+    if it.status == Status::Checking || rt().rechecking.contains(&id) {
+        return Err("This torrent is already being checked".into());
+    }
+    torrent::session().ok_or("Torrents are stopped (Settings › Torrents), so it can't be checked now")?;
+    // Paused by the user (or held for review, or waiting for a free slot): stays paused after.
+    let keep_paused = it.paused || it.held || it.status == Status::Queued;
+    rt().rechecking.insert(id);
+    model::with(|st| {
+        st.get_mut(id).map(|i| {
+            i.status = Status::Checking;
+            i.error.clear();
+            i.speed_down = 0;
+            i.speed_up = 0;
+            i.note.clear();
+        })
+    });
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    let result = async {
+        // Not loaded in the engine yet: load it paused (it runs its usual start-up check),
+        // wait for that, then recheck.
+        if torrent::handle(&it.info_hash).is_none() {
+            torrent::add(&it.info_hash, &it.save_dir, Some(selected_files(&it.file_prio)), true).await.map_err(|e| format!("{e:#}"))?;
+            let started = Instant::now();
+            while torrent::stats(&it.info_hash).is_some_and(|s| s.state == "checking") {
+                if started.elapsed() > Duration::from_secs(3600) {
+                    return Err("The torrent's start-up check didn't finish".to_string());
+                }
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+        }
+        torrent::force_recheck(&it.info_hash, keep_paused).await.map_err(|e| format!("{e:#}"))
+    }
+    .await;
+    if let Err(e) = &result {
+        rt().rechecking.remove(&id);
+        model::with(|st| {
+            st.get_mut(id).map(|i| {
+                i.status = Status::Error;
+                i.error = format!("Recheck failed: {e}");
+            })
+        });
+        if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+            emit("items", vec![v]);
+        }
+    }
+    result
+}
+
 /// Downloads a torrent that's already in the debrid account (the cloud library). Its files
 /// come down like any debrid torrent; removing it from Haul leaves it in the account.
 pub fn add_from_cloud(cloud_id: &str, name: &str, size: u64, hash: &str) -> u64 {
@@ -1634,6 +1732,11 @@ pub async fn pause(ids: Vec<u64>) {
                 if let Some(h) = rt().meta.remove(&id) {
                     h.abort();
                 }
+                // Mid-recheck: let the check finish (pausing would abort it); it's paused
+                // as soon as the check is done.
+                if rt().rechecking.contains(&id) {
+                    continue;
+                }
                 torrent::pause(&it.info_hash).await;
             }
             // Real-Debrid keeps working on its side; Haul just stops following it.
@@ -1687,6 +1790,9 @@ pub fn resume(ids: Vec<u64>) {
 }
 
 pub async fn remove(ids: Vec<u64>, delete_files: bool) {
+    for id in &ids {
+        rt().rechecking.remove(id);
+    }
     for id in ids {
         let it = model::with(|st| st.get(id).cloned());
         let Some(it) = it else { continue };
@@ -1955,6 +2061,140 @@ pub fn busy() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Force Recheck through Haul, as the menu item runs it: Haul's own action, update loop
+    /// and queue, with a real (offline) torrent: intact and paused, damaged and paused,
+    /// active, paused mid-check, and a failure that's retried.
+    #[test]
+    fn force_recheck_through_haul() {
+        let dir = std::env::temp_dir().join(format!("haul-recheck-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let data = dir.join("Show");
+        std::fs::create_dir_all(&data).unwrap();
+        let bytes = |n: usize, seed: u32| -> Vec<u8> { (0..n as u32).map(|i| (i.wrapping_mul(2654435761).wrapping_add(seed) >> 13) as u8).collect() };
+        // Unique data per run, so its torrent never matches one a previous run left in the
+        // engine's saved session.
+        let seed = std::process::id().wrapping_mul(31).wrapping_add(chrono::Utc::now().timestamp_subsec_nanos());
+        std::fs::write(data.join("episode1.mkv"), bytes(3 << 20, seed)).unwrap();
+        std::fs::write(data.join("extras.bin"), bytes(1 << 20, seed ^ 0x5bd1e995)).unwrap();
+        settings::update(|s| {
+            s.dht = false;
+            s.upnp = false;
+        });
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            torrent::start().await.expect("engine");
+            let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+            let made = librqbit::create_torrent(&data, librqbit::CreateTorrentOptions { name: Some("Show"), trackers: vec![], piece_length: Some(256 << 10) }, &spawner).await.unwrap();
+            let file = made.as_bytes().unwrap();
+            let meta = torrent::fetch_meta(&file).await.unwrap();
+            let hash = meta.hash.clone();
+            let total = 4u64 << 20;
+            let id = model::with(|st| {
+                st.insert(Item {
+                    kind: Kind::Torrent,
+                    name: "Show".into(),
+                    info_hash: hash.clone(),
+                    save_dir: data.to_string_lossy().to_string(),
+                    file_prio: vec![1; meta.files.len()],
+                    status: Status::Queued,
+                    paused: true,
+                    size: total,
+                    ratio_limit: -1.0,
+                    seed_time_limit: -1,
+                    ..Default::default()
+                })
+            });
+            let get = || model::with(|st| st.get(id).cloned()).unwrap();
+            // Runs Haul's update loop until the recheck is over.
+            async fn settle(id: u64) {
+                for _ in 0..400 {
+                    tick(0.05).await;
+                    let checking = model::with(|st| st.get(id).is_some_and(|i| i.status == Status::Checking)) || rt().rechecking.contains(&id);
+                    if !checking {
+                        tick(0.05).await;
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+                panic!("the recheck never finished");
+            }
+            torrent::add(&hash, &data.to_string_lossy(), Some(vec![0, 1]), true).await.unwrap();
+            while torrent::stats(&hash).is_some_and(|s| s.state == "checking") {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            for _ in 0..3 {
+                tick(0.05).await;
+            }
+            assert_eq!(get().done, total, "all there to begin with: {:?}", get());
+
+            // 1. Intact, paused: shows Checking, can't be started twice, ends complete and paused.
+            force_recheck(id).await.unwrap();
+            assert_eq!(get().status, Status::Checking);
+            assert!(force_recheck(id).await.unwrap_err().contains("already being checked"));
+            settle(id).await;
+            let it = get();
+            assert_eq!((it.status, it.paused, it.done), (Status::Completed, true, total), "{it:?}");
+            assert!(torrent::handle(&hash).unwrap().is_paused(), "still paused in the engine");
+
+            // 2. A damaged piece and a deleted file, paused: the bad pieces are found, it stays paused.
+            let mut ep = std::fs::read(data.join("episode1.mkv")).unwrap();
+            for b in &mut ep[(1 << 20) + 5000..(1 << 20) + 6000] {
+                *b ^= 0xFF;
+            }
+            std::fs::write(data.join("episode1.mkv"), ep).unwrap();
+            std::fs::remove_file(data.join("extras.bin")).unwrap();
+            force_recheck(id).await.unwrap();
+            settle(id).await;
+            let it = get();
+            assert_eq!(it.status, Status::Paused, "{it:?}");
+            assert!(it.paused && torrent::handle(&hash).unwrap().is_paused(), "a paused torrent stays paused");
+            assert_eq!(it.done, total - (256 << 10) - (1 << 20), "11 good pieces kept, 5 to download");
+            assert_eq!(it.finished_at, 0, "it isn't finished any more");
+
+            // 3. Active: Resume, then recheck: it carries on downloading afterwards.
+            resume(vec![id]);
+            for _ in 0..5 {
+                tick(0.05).await;
+            }
+            assert_eq!(get().status, Status::Downloading, "{:?}", get());
+            force_recheck(id).await.unwrap();
+            settle(id).await;
+            let it = get();
+            assert_eq!((it.status, it.paused), (Status::Downloading, false), "an active torrent resumes: {it:?}");
+            assert!(!torrent::handle(&hash).unwrap().is_paused());
+
+            // 4. Paused while the check runs: the check finishes, then it's paused.
+            force_recheck(id).await.unwrap();
+            pause(vec![id]).await;
+            settle(id).await;
+            for _ in 0..3 {
+                tick(0.05).await;
+            }
+            let it = get();
+            assert_eq!((it.status, it.paused), (Status::Paused, true), "{it:?}");
+            assert!(torrent::handle(&hash).unwrap().is_paused());
+            assert_eq!(it.done, total - (256 << 10) - (1 << 20), "the check wasn't cut short");
+
+            // 5. A recheck that fails says why, and can be retried.
+            torrent::remove(&hash, false).await; // takes the saved .torrent away too
+            let err = force_recheck(id).await.unwrap_err();
+            let it = get();
+            assert_eq!(it.status, Status::Error);
+            assert!(it.error.starts_with("Recheck failed:") && err.contains(".torrent"), "{err} / {}", it.error);
+            std::fs::write(torrent::torrent_file_path(&hash), &file).unwrap();
+            force_recheck(id).await.expect("retry works");
+            settle(id).await;
+            let it = get();
+            assert_eq!((it.status, it.paused), (Status::Paused, true), "{it:?}");
+            assert!(it.error.is_empty());
+
+            torrent::remove(&hash, false).await;
+            model::with(|st| st.items.retain(|i| i.id != id));
+            torrent::shutdown().await;
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn limit_split() {

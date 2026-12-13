@@ -491,6 +491,7 @@ export const api = {
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
   play: (id: number) => call<string>('play', { id }),
+  forceRecheck: (id: number) => call<void>('force_recheck', { id }),
   spaceForecast: (dir: string, size: number, name: string) => call<SpaceForecast | null>('space_forecast', { dir, size, name }),
   safetyRelease: (id: number) => call<void>('safety_release', { id }),
   safetyExport: (id: number) => call<string>('safety_export', { id }),

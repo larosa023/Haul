@@ -333,6 +333,49 @@ impl ManagedTorrent {
         g.state = ManagedTorrentState::Error(error)
     }
 
+    /// Haul: force recheck. Throws away the saved piece record (fastresume) and puts the torrent
+    /// back into its initial check, which re-hashes all local data against the piece hashes:
+    /// valid pieces are kept, missing or corrupted ones are downloaded again. The torrent must
+    /// be paused (or errored); call `start` afterwards to run the check.
+    pub(crate) fn reset_for_recheck(self: &Arc<Self>) -> anyhow::Result<()> {
+        let mut g = self.locked.write();
+        match &g.state {
+            ManagedTorrentState::Paused(_) | ManagedTorrentState::Error(_) => {}
+            ManagedTorrentState::Initializing(_) => bail!("the torrent is already being checked"),
+            ManagedTorrentState::Live(_) => bail!("the torrent must be paused before a recheck"),
+            ManagedTorrentState::None => bail!("bug: torrent is in empty state"),
+        }
+        let metadata = self
+            .metadata
+            .load_full()
+            .context("the torrent's file list isn't known yet")?;
+        // Close the current files before they're opened again for the check.
+        drop(g.state.take());
+        let storage = match self
+            .shared
+            .storage_factory
+            .create_and_init(self.shared(), &metadata)
+        {
+            Ok(s) => s,
+            Err(e) => {
+                let msg = format!("{e:#}");
+                g.state = ManagedTorrentState::Error(e);
+                self.state_change_notify.notify_waiters();
+                bail!("{msg}");
+            }
+        };
+        let initializing = Arc::new(TorrentStateInitializing::new(
+            self.shared.clone(),
+            metadata.clone(),
+            g.only_files.clone(),
+            storage,
+            true,
+        ));
+        g.state = ManagedTorrentState::Initializing(initializing);
+        self.state_change_notify.notify_waiters();
+        Ok(())
+    }
+
     /// peer_rx: the peer stream. If start_paused=false, must be set.
     /// start_paused: if set, the torrent will initialize (check file integrity), but will not start
     pub(crate) fn start(

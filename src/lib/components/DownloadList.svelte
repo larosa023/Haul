@@ -152,7 +152,7 @@
             </span>
             <span class="c-size">{it.size ? bytes(it.size) : '—'}</span>
             <span class="c-prog">
-              <span class="bar"><span class="fill" style="width: {it.status === 'metadata' ? 0 : pct}%"></span>{#if it.status === 'metadata' || it.status === 'checking'}<span class="indet"></span>{/if}</span>
+              <span class="bar"><span class="fill" style="width: {it.status === 'metadata' ? 0 : pct}%"></span>{#if it.status === 'metadata' || (it.status === 'checking' && !it.done)}<span class="indet"></span>{/if}</span>
               <span class="pct">{it.status === 'metadata' ? '' : `${pct >= 99.95 || pct === 0 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span>
             </span>
             <span class="c-speed" class:hot={it.status === 'downloading' && it.speedDown > 0}>{it.status === 'downloading' ? speed(it.speedDown) : it.status === 'seeding' ? speed(it.speedUp) : ''}</span>

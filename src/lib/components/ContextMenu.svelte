@@ -69,6 +69,14 @@
     {#if sel.some((i) => i.status === 'error' || i.hashState === 'mismatch')}
       <button role="menuitem" onclick={() => act(() => api.retry(ids()))}><Icon name="refresh" size={15} />Retry</button>
     {/if}
+    {#if sel.length && sel.every((i) => i.kind === 'torrent')}
+      <button
+        role="menuitem"
+        disabled={sel.every((i) => i.status === 'checking' || i.status === 'metadata')}
+        title="Verify the files on disk against the torrent's piece hashes; missing or damaged pieces are downloaded again"
+        onclick={() => act(() => Promise.all(sel.filter((i) => i.status !== 'checking' && i.status !== 'metadata').map((i) => api.forceRecheck(i.id))))}
+      ><Icon name="check" size={15} />Force recheck</button>
+    {/if}
     <hr />
     <button role="menuitem" onclick={() => act(async () => refreshOrder(await api.move(ids(), 'top')))}><Icon name="top" size={15} />Move to top</button>
     <button role="menuitem" onclick={() => act(async () => refreshOrder(await api.move(ids(), 'bottom')))}><Icon name="bottom" size={15} />Move to bottom</button>

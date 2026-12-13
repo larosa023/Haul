@@ -61,7 +61,7 @@ export function statusLabel(item) {
   switch (item.status) {
     case 'queued': return 'Queued';
     case 'metadata': return 'Getting info';
-    case 'checking': return 'Checking';
+    case 'checking': return item.size > 0 && item.done > 0 ? `Checking… ${Math.min(100, Math.floor((item.done / item.size) * 100))}%` : 'Checking…';
     case 'downloading': return 'Downloading';
     case 'seeding': return 'Seeding';
     case 'paused': return 'Paused';

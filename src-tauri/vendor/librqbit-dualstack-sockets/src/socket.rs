@@ -85,6 +85,14 @@ impl<S> MaybeDualstackSocket<S> {
 
 impl MaybeDualstackSocket<Socket> {
     fn bind(addr: SocketAddr, opts: BindOpts, is_udp: bool) -> crate::Result<Self> {
+        // Haul: on a machine without IPv6 (turned off, or not built into the system), a socket
+        // for "any address" falls back to IPv4 instead of failing to start the session.
+        if let SocketAddr::V6(a) = addr {
+            if a.ip().is_unspecified() && !ipv6_available() {
+                debug!(?addr, "IPv6 isn't available here, using IPv4");
+                return Self::bind(SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, a.port())), opts, is_udp);
+            }
+        }
         let socket = Socket::new(
             if addr.is_ipv6() {
                 Domain::IPV6
@@ -362,4 +370,14 @@ impl MaybeDualstackSocket<tokio::net::UdpSocket> {
         let target = self.convert_addr_for_send(target);
         self.socket.poll_send_to(cx, buf, target)
     }
+}
+
+/// Haul: can this machine open IPv6 sockets at all? (Checked once.)
+fn ipv6_available() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| match Socket::new(Domain::IPV6, socket2::Type::DGRAM, Some(socket2::Protocol::UDP)) {
+        Ok(_) => true,
+        // EAFNOSUPPORT (Linux, macOS) / WSAEAFNOSUPPORT (Windows)
+        Err(e) => !matches!(e.raw_os_error(), Some(97) | Some(47) | Some(10047)),
+    })
 }
