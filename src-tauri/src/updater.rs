@@ -312,21 +312,19 @@ pub async fn apply(force: bool) -> Result<(), String> {
     }
     set(|s| s.status = "applying".into());
     let p = paths::get();
-    let plan = crate::guard::prepare(&ready.file, ready.portable, env!("CARGO_PKG_VERSION"), &ready.version).map_err(|e| {
+    let plan = crate::guard::prepare(&ready.file, ready.portable, env!("CARGO_PKG_VERSION"), &ready.version).inspect_err(|e| {
         set(|s| {
             s.status = "error".into();
             s.error = e.clone();
         });
-        e
     })?;
     paths::log(format!("updating {} -> {}", env!("CARGO_PKG_VERSION"), ready.version));
     engine::shutdown().await;
-    crate::guard::launch(&plan).map_err(|e| {
+    crate::guard::launch(&plan).inspect_err(|e| {
         set(|s| {
             s.status = "error".into();
             s.error = e.clone();
         });
-        e
     })?;
     let _ = p;
     if let Some(app) = engine::app() {

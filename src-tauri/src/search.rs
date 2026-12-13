@@ -147,7 +147,7 @@ pub async fn search(query: &str, cat: &str) -> Results {
         }
     }
     // Most seeders first; sources that don't count seeders keep their own relevance order.
-    deduped.sort_by(|a, b| b.seeders.cmp(&a.seeders));
+    deduped.sort_by_key(|h| std::cmp::Reverse(h.seeders));
     out.hits = deduped;
     out
 }

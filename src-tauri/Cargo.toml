@@ -1,9 +1,9 @@
 [package]
 name = "haul"
-version = "0.7.1"
+version = "0.8.0"
 description = "A clean download manager and torrent client for Windows"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 
 [lib]
 name = "haul_lib"
@@ -33,8 +33,8 @@ anyhow = "1"
 url = "2"
 percent-encoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-zip = { version = "2", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
-sevenz-rust2 = { version = "0.20", default-features = false, features = ["util", "bzip2"] }
+zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
+sevenz-rust2 = { version = "0.21", default-features = false, features = ["util", "bzip2"] }
 netdev = "0.47"
 base64 = "0.22"
 sha1 = "0.10"

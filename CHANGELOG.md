@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0
+
+**Polish: faster, lighter, safer**
+
+- Faster startup: Settings, Search and Cloud load on first use (and quietly in the background once Haul is idle), so the window opens with less to read (the main bundle is 43% smaller). Switching pages never flashes blank.
+- Security updates for the libraries Haul uses: ZIP (several fixes for crafted archives), 7z (an archive could write outside its folder), JSON (deeply nested input) and others.
+- Space check fixes: a torrent with only some files ticked is checked against those files, not the whole torrent; and a direct download whose size is only known once it starts is checked then too, so it can't fill the drive.
+- Removing a download while Haul is still contacting its server no longer crashes that download's worker.
+- Code cleanup throughout (every lint warning fixed); time-left for torrents computed safely.
+
 ## 0.7.1
 
 - **Removed the HatchZip extractor** from 0.6.0 for now (it didn't work reliably). Haul extracts archives the way it did before 0.6.0, with the "Extract finished archives" and "Delete the archive after extracting" settings. The Extract button, pause/resume, in-place extraction, the password prompt and "Extract with Haul" in the right-click menu are gone with it; Haul removes that right-click entry if you had turned it on.

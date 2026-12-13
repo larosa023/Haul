@@ -237,7 +237,7 @@ pub fn disposition_name(v: &str) -> Option<String> {
 /// File name from the last path segment of a URL.
 pub fn url_name(u: &str) -> Option<String> {
     let parsed = url::Url::parse(u).ok()?;
-    let seg = parsed.path_segments()?.filter(|s| !s.is_empty()).next_back()?.to_string();
+    let seg = parsed.path_segments()?.rfind(|s| !s.is_empty())?.to_string();
     let decoded = percent_encoding::percent_decode_str(&seg).decode_utf8_lossy().to_string();
     (!decoded.is_empty()).then_some(decoded)
 }
@@ -461,8 +461,7 @@ pub fn split_at_focus(segs: &mut Vec<Segment>, focus: u64) -> Option<usize> {
 /// Bytes downloaded without a gap from `pos` (what a player can read right now).
 pub fn available(segs: &[Segment], pos: u64) -> u64 {
     let mut at = pos;
-    loop {
-        let Some(s) = segs.iter().find(|s| s.start <= at && at < s.start + s.done) else { break };
+    while let Some(s) = segs.iter().find(|s| s.start <= at && at < s.start + s.done) {
         at = s.start + s.done;
         if at < s.end {
             break;
@@ -575,9 +574,10 @@ async fn run_once(id: u64, ctl: Arc<Control>) -> Result<(), Fail> {
         size = p.info.size;
         first_response = p.response;
         // Name, category and folder are picked now unless the user already chose them.
-        let (dir, name) = model::with(|st| {
+        let named = model::with(|st| {
             let taken: Vec<String> = st.items.iter().filter(|i| i.id != id).map(|i| i.file_name.clone()).collect();
-            let it = st.get_mut(id).unwrap();
+            // Removed while Haul was contacting the server: nothing to do.
+            let it = st.get_mut(id)?;
             let auto_name = it.file_name.is_empty();
             if it.category.is_empty() {
                 it.category = p.info.category.clone();
@@ -599,8 +599,13 @@ async fn run_once(id: u64, ctl: Arc<Control>) -> Result<(), Fail> {
             it.etag = p.info.etag.clone();
             it.last_modified = p.info.last_modified.clone();
             it.done = 0;
-            (dir, it.file_name.clone())
+            Some((dir, it.file_name.clone()))
         });
+        let Some((dir, name)) = named else { return Ok(()) };
+        // Now that the size is known: don't start what won't fit on the drive.
+        if let Some(msg) = crate::space::problem(&dir, size) {
+            return Err(Fail::Permanent(msg));
+        }
         let _ = std::fs::create_dir_all(&dir);
         let conns = if item.connections > 0 {
             item.connections

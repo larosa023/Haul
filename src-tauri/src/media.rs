@@ -318,7 +318,7 @@ pub async fn inspect(url: &str) -> Result<MediaInfo, String> {
             .map_err(|_| "Looking up the link took too long".to_string())?
             .map_err(|e| format!("Couldn't run yt-dlp: {e}"))?;
         if !out.status.success() {
-            let err = String::from_utf8_lossy(&out.stderr).lines().filter(|l| l.contains("ERROR")).last().unwrap_or("").to_string();
+            let err = String::from_utf8_lossy(&out.stderr).lines().rfind(|l| l.contains("ERROR")).unwrap_or("").to_string();
             return Err(err);
         }
         let v: serde_json::Value = serde_json::from_slice(&out.stdout).map_err(|e| format!("Unexpected answer from yt-dlp: {e}"))?;

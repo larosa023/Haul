@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Component } from 'svelte';
   import { onMount } from 'svelte';
   import { api, isTauri } from './lib/api';
   import { app, ui, selection, load, listenAll, nextPending, visibleItems, selectedItems, selectOnly, toast, errorText, refreshOrder } from './lib/state.svelte';
@@ -18,9 +19,26 @@
   import Banners from './lib/components/Banners.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import ContextMenu from './lib/components/ContextMenu.svelte';
-  import Settings from './routes/Settings.svelte';
-  import Search from './routes/Search.svelte';
-  import Cloud from './routes/Cloud.svelte';
+  // Pages opened now and then load on first use, so startup only parses the list.
+  // Each is kept once loaded (and preloaded while idle), so switching never flashes blank.
+  const pages = {
+    settings: () => import('./routes/Settings.svelte'),
+    search: () => import('./routes/Search.svelte'),
+    cloud: () => import('./routes/Cloud.svelte'),
+  };
+  type PageKey = keyof typeof pages;
+  let loaded = $state<Partial<Record<PageKey, Component>>>({});
+  function loadPage(k: PageKey) {
+    if (!loaded[k]) void pages[k]().then((m) => (loaded[k] = m.default));
+  }
+  $effect(() => {
+    if (ui.view !== 'list') loadPage(ui.view);
+  });
+  $effect(() => {
+    if (!app.ready) return;
+    const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+    idle(() => (['settings', 'search', 'cloud'] as PageKey[]).forEach(loadPage));
+  });
 
   onMount(() => {
     listenAll();
@@ -189,11 +207,11 @@
     <main>
       <TopBar />
       {#if ui.view === 'settings'}
-        <Settings />
+        {#if loaded.settings}{@const P = loaded.settings}<P />{/if}
       {:else if ui.view === 'search'}
-        <Search />
+        {#if loaded.search}{@const P = loaded.search}<P />{/if}
       {:else if ui.view === 'cloud'}
-        <Cloud />
+        {#if loaded.cloud}{@const P = loaded.cloud}<P />{/if}
       {:else}
         <Banners />
         <DownloadList />

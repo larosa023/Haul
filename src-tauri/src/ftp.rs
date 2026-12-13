@@ -66,6 +66,9 @@ pub fn parse(url: &str) -> Result<Target, Fail> {
     })
 }
 
+// ring stays the provider (as for reqwest), to avoid a second crypto library; the
+// deprecation is only about post-quantum key exchange, which FTP servers don't offer.
+#[allow(deprecated)]
 fn tls_connector() -> AsyncRustlsConnector {
     let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
     let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))

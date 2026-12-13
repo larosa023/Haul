@@ -406,7 +406,7 @@ fn check_zip<R: std::io::Read + std::io::Seek>(reader: R, prefix: &str, packed: 
     let mut look: Vec<usize> = Vec::new();
     for i in 0..z.len().min(100_000) {
         let Ok(e) = z.by_index_raw(i) else { continue };
-        let name = e.name().to_string();
+        let name = e.name().map(|n| n.to_string()).unwrap_or_default();
         encrypted |= e.encrypted();
         total = total.saturating_add(e.size());
         if e.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
@@ -429,7 +429,7 @@ fn check_zip<R: std::io::Read + std::io::Seek>(reader: R, prefix: &str, packed: 
             ac.partial = true;
             continue;
         }
-        let name = e.name().to_string();
+        let name = e.name().map(|n| n.to_string()).unwrap_or_default();
         let mut bytes = Vec::with_capacity(size as usize);
         if e.by_ref().take(INNER_FILE_MAX).read_to_end(&mut bytes).is_err() {
             continue;
@@ -741,7 +741,7 @@ fn reputation(files: &mut [FileResult], vt_key: &str, mb_key: &str, ctl: &Ctl) -
             run.mb_cached += 1;
         }
         // VirusTotal (paced for the free plan: 4 lookups a minute)
-        let mut vt = cached.vt.clone();
+        let mut vt = cached.vt;
         if !vt_key.is_empty() && vt.is_none() && first && run.vt_error.is_empty() {
             if run.vt_asked >= VT_MAX || (files[i].kind != "program" && files[i].kind != "script") {
                 run.vt_skipped += 1;
@@ -1367,7 +1367,7 @@ mod tests {
         {
             let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
             use zip::unstable::write::FileOptionsExt;
-            let o = zip::write::SimpleFileOptions::default().with_deprecated_encryption(b"pw");
+            let o = zip::write::SimpleFileOptions::default().with_deprecated_encryption(b"pw").unwrap();
             z.start_file("game.exe", o).unwrap();
             std::io::Write::write_all(&mut z, b"MZ program").unwrap();
             z.finish().unwrap();

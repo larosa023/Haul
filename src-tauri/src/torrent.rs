@@ -352,7 +352,7 @@ pub fn stats(hash: &str) -> Option<Stats> {
             (
                 (l.download_speed.mbps * 1_048_576.0) as u64,
                 (l.upload_speed.mbps * 1_048_576.0) as u64,
-                l.snapshot.peer_stats.live as u32,
+                l.snapshot.peer_stats.live,
             )
         })
         .unwrap_or_default();

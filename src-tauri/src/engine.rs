@@ -237,7 +237,7 @@ async fn tick(dt: f64) {
                 let renew = permanent
                     && model::with(|st| {
                         st.get_mut(id)
-                            .filter(|it| !it.debrid_link.is_empty() && !it.debrid_renewed && !debrid::is_service_error(&f.text()))
+                            .filter(|it| !it.debrid_link.is_empty() && !it.debrid_renewed && !debrid::is_service_error(f.text()))
                             .map(|it| {
                                 it.debrid_renewed = true;
                                 it.source.clear();
@@ -301,7 +301,7 @@ async fn tick(dt: f64) {
             if stv.state == "live" {
                 it.uploaded = base + stv.uploaded_live;
             }
-            it.eta = if stv.down > 0 { (stv.total.saturating_sub(stv.done) / stv.down) as i64 } else { -1 };
+            it.eta = stv.total.saturating_sub(stv.done).checked_div(stv.down).map(|s| s as i64).unwrap_or(-1);
             let was_finished = it.is_finished();
             match stv.state {
                 "error" => {
@@ -609,7 +609,14 @@ fn no_room(id: u64) -> bool {
     if it.save_dir.is_empty() || it.size == 0 {
         return false;
     }
-    let Some(msg) = crate::space::problem(std::path::Path::new(&paths::expand_env(&it.save_dir)), it.size.saturating_sub(it.done)) else { return false };
+    // A torrent counts only the files that are selected.
+    let size = if it.kind == Kind::Torrent {
+        let files = torrent::files(&it.info_hash);
+        if files.is_empty() { it.size } else { files.iter().enumerate().filter(|(i, _)| it.file_prio.get(*i).copied().unwrap_or(1) > 0).map(|(_, (_, s))| *s).sum() }
+    } else {
+        it.size
+    };
+    let Some(msg) = crate::space::problem(std::path::Path::new(&paths::expand_env(&it.save_dir)), size.saturating_sub(it.done)) else { return false };
     model::with(|st| {
         st.get_mut(id).map(|i| {
             i.paused = true;
@@ -1953,9 +1960,9 @@ mod tests {
     fn limit_split() {
         assert_eq!(split_limit(0, 5, 5), (0, 0));
         // Both busy: half each.
-        assert_eq!(split_limit(1000_000, 600_000, 600_000), (500_000, 500_000));
+        assert_eq!(split_limit(1_000_000, 600_000, 600_000), (500_000, 500_000));
         // Torrents idle: direct downloads get almost all of it.
-        assert_eq!(split_limit(1000_000, 900_000, 0), (1000_000, 500_000));
+        assert_eq!(split_limit(1_000_000, 900_000, 0), (1_000_000, 500_000));
     }
 
     #[test]

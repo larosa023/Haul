@@ -504,7 +504,7 @@ pub async fn list() -> Result<Vec<CloudItem>, String> {
         Service::Premiumize => pm::list().await?,
         Service::TorBox => tb::list().await?,
     };
-    v.sort_by(|a, b| b.added.cmp(&a.added));
+    v.sort_by_key(|c| std::cmp::Reverse(c.added));
     Ok(v)
 }
 
