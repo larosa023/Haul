@@ -47,16 +47,19 @@ pub struct Forecast {
 /// will its files fit too. Extracted size is guessed as the archive's size, since most large
 /// archives (games, video) hardly compress.
 pub fn forecast(dir: &Path, size: u64, archive: bool, auto_extract: bool, in_place: bool) -> Option<Forecast> {
-    let free = free(dir)?;
+    Some(forecast_with(free(dir)?, size, archive, auto_extract, in_place))
+}
+
+fn forecast_with(free: u64, size: u64, archive: bool, auto_extract: bool, in_place: bool) -> Forecast {
     let fits = size + MARGIN <= free;
     let extracting = archive && auto_extract && size > 0;
     let both = size * 2 + MARGIN <= free;
-    Some(Forecast {
+    Forecast {
         free,
         fits,
         extract_fits: !extracting || both || (in_place && fits),
         in_place_needed: extracting && !both && in_place && fits,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -74,11 +77,16 @@ mod tests {
         let msg = problem(&dir, free * 4).unwrap();
         assert!(msg.starts_with("Not enough space"), "{msg}");
         assert!(problem(&dir, 0).is_none());
-        let f = forecast(&dir, free * 2 / 3, true, true, true).unwrap();
+        // The rules, on a pretend 30 GB of free space (this machine's own free space changes).
+        const GB: u64 = 1 << 30;
+        let f = forecast_with(30 * GB, 20 * GB, true, true, true);
         assert!(f.fits && f.extract_fits && f.in_place_needed, "{f:?}");
-        let f = forecast(&dir, free * 2 / 3, true, true, false).unwrap();
+        let f = forecast_with(30 * GB, 20 * GB, true, true, false);
         assert!(f.fits && !f.extract_fits, "{f:?}");
-        let f = forecast(&dir, free * 2 / 3, false, true, false).unwrap();
+        let f = forecast_with(30 * GB, 20 * GB, false, true, false);
         assert!(f.extract_fits && !f.in_place_needed);
+        let f = forecast_with(30 * GB, 10 * GB, true, true, false);
+        assert!(f.fits && f.extract_fits && !f.in_place_needed);
+        assert!(!forecast_with(30 * GB, 40 * GB, false, false, false).fits);
     }
 }
