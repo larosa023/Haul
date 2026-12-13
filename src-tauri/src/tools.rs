@@ -234,7 +234,7 @@ fn unpack_ffmpeg(archive: &Path, out: &Path) -> Result<(), String> {
         let mut found = 0;
         for i in 0..z.len() {
             let mut e = z.by_index(i).map_err(|e| e.to_string())?;
-            let name = e.name().replace('\\', "/");
+            let name = e.name().map(|n| n.replace('\\', "/")).unwrap_or_default();
             let file = name.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
             if name.contains("/bin/") && (file == "ffmpeg.exe" || file == "ffprobe.exe") {
                 let tmp = out.join(format!("{file}.new"));
