@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Adding a torrent: **Cancel** (and Escape) in the "where to save it" window works again. The window closed and then reopened for the same torrent straight away, because Haul looked for the next torrent waiting for its files before this one had been discarded.
+
 ## 0.9.0
 
 - **Force recheck** for torrents (right-click menu, also for several torrents at once): Haul's torrent engine re-hashes the files on disk against the torrent's piece hashes, ignoring its saved record of what it had, so it finds files that were changed, damaged or deleted outside Haul. Good pieces are kept; missing or damaged ones are downloaded again. While it runs the torrent shows **Checking… %** and the action is greyed out. A torrent you paused stays paused afterwards; an active one carries on and fetches what's missing. Pausing during the check lets the check finish, then pauses. If it can't run (for example the saved .torrent file is gone), the torrent shows "Recheck failed:" with the reason, and you can run it again.

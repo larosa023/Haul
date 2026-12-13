@@ -62,9 +62,14 @@
     }
   }
 
+  let cancelling = false;
   async function cancel() {
-    ui.dialog = null;
+    if (cancelling) return;
+    cancelling = true;
+    // Discard it before closing: closing opens the next torrent still waiting for its files,
+    // and this one must be gone from that list by then (it used to reopen straight away).
     await api.cancelTorrent(meta.id).catch(() => {});
+    ui.dialog = null;
   }
   const dname = $derived(debridName(app.settings?.debridService));
 </script>
