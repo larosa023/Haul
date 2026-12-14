@@ -3,7 +3,7 @@
 ## 0.10.0
 
 - **Verify files** for finished downloads that aren't torrents: direct downloads, debrid downloads (Real-Debrid, AllDebrid, Premiumize, TorBox) and video/music. Right-click → **Verify files**, or **Verify** in the details panel. Torrents keep **Force recheck**.
-  - Archives (.rar, .zip, .7z, .tar, .tar.gz…): every file inside is read through and checked against the checksum the archive stores for it, like WinRAR's or 7-Zip's **Test**. Nothing is extracted. The result names the damaged files.
+  - Archives (.rar, .zip, .7z, .tar.gz, .tar.bz2, .tar.xz): every file inside is read through and checked against the checksums the archive stores, like WinRAR's or 7-Zip's **Test**. Nothing is extracted. The result names the damaged files where the archive allows. (A plain .tar stores no checksums, so it's checked as complete and readable.)
   - Files with a published checksum (SHA-256, Hugging Face): the file is hashed and compared.
   - Anything else: Haul checks the file is the right size and can be read to the end, and says plainly that there's no checksum to check its contents against.
   - Shows **Verifying… %** in the list with **Stop verifying**; the result stays in the details panel with when it was checked. Password-protected and split RAR archives say they can't be checked here and why.

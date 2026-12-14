@@ -128,6 +128,16 @@ pub fn verify(path: &Path, expected_size: u64, sha256: &str, git_sha1: &str, ctl
     if l.ends_with(".7z") {
         return sevenz(path, ctl);
     }
+    if let Some(kind) = compressed_tar(&l) {
+        return stream(path, meta.len(), kind, ctl);
+    }
+    if l.ends_with(".tar") {
+        return match with_tar(&crate::extract::system_tar(), path, ctl) {
+            // A plain tar stores no checksums for its contents.
+            Outcome::Intact { what } => Outcome::Readable { what: format!("{} read to the end. Plain .tar archives store no checksums, so their contents can't be checked", what.trim_start_matches("All ").split(" inside").next().unwrap_or("Every file")) },
+            o => o,
+        };
+    }
     if is_archive(&name) {
         return with_tar(&crate::extract::system_tar(), path, ctl);
     }
@@ -265,7 +275,45 @@ fn sevenz(path: &Path, ctl: &Ctl) -> Outcome {
     archive_result(checked, bad, 0)
 }
 
-/// RAR and tar archives through Windows' own tar (libarchive), which checks each file's CRC
+#[derive(Clone, Copy)]
+enum Stream {
+    Gz,
+    Bz2,
+    Xz,
+}
+
+fn compressed_tar(l: &str) -> Option<Stream> {
+    if l.ends_with(".tar.gz") || l.ends_with(".tgz") {
+        Some(Stream::Gz)
+    } else if l.ends_with(".tar.bz2") || l.ends_with(".tbz2") {
+        Some(Stream::Bz2)
+    } else if l.ends_with(".tar.xz") || l.ends_with(".txz") {
+        Some(Stream::Xz)
+    } else {
+        None
+    }
+}
+
+/// .tar.gz / .tar.bz2 / .tar.xz: the whole compressed stream carries checksums (gzip's CRC-32,
+/// bzip2's block CRCs, xz's block checks), so decompressing it all to nowhere checks every
+/// byte. (Windows' tar doesn't check gzip's CRC, so this isn't left to it.)
+fn stream(path: &Path, len: u64, kind: Stream, ctl: &Ctl) -> Outcome {
+    ctl.total.store(len, Ordering::Relaxed);
+    let Ok(f) = std::fs::File::open(path) else { return Outcome::Damaged { what: "Couldn't open the file".into() } };
+    let input = Counted { inner: std::io::BufReader::with_capacity(1 << 20, f), ctl };
+    let mut r: Box<dyn Read + '_> = match kind {
+        Stream::Gz => Box::new(flate2::read::MultiGzDecoder::new(input)),
+        Stream::Bz2 => Box::new(bzip2::read::MultiBzDecoder::new(input)),
+        Stream::Xz => Box::new(lzma_rust2::XzReader::new(input, true)),
+    };
+    match std::io::copy(&mut r, &mut std::io::sink()) {
+        Ok(_) => Outcome::Intact { what: "All of it matches the archive's checksums".into() },
+        Err(e) if stopped(&e) => Outcome::Stopped,
+        Err(e) => Outcome::Damaged { what: format!("The archive is damaged ({e})") },
+    }
+}
+
+/// RAR archives (and others) through Windows' own tar (libarchive), which checks each file's CRC
 /// as it reads it. The files are read to nowhere, not extracted.
 fn with_tar(tar: &Path, path: &Path, ctl: &Ctl) -> Outcome {
     let mut list = std::process::Command::new(tar);
@@ -417,22 +465,39 @@ mod tests {
     }
 
     #[test]
-    fn tar_archives() {
-        // tar.gz through the system tar (GNU tar here, Windows' libarchive tar on Windows).
+    fn compressed_tars() {
+        use std::io::Write;
         let d = tmp("tar");
-        std::fs::create_dir_all(d.join("in")).unwrap();
-        std::fs::write(d.join("in/a.bin"), data(400_000, 5)).unwrap();
-        let p = d.join("pack.tar.gz");
-        let ok = std::process::Command::new(crate::extract::system_tar()).arg("-czf").arg(&p).arg("-C").arg(d.join("in")).arg("a.bin").status().map(|s| s.success()).unwrap_or(false);
-        if !ok {
-            return;
+        let body = data(400_000, 5);
+        let gz = {
+            let mut e = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            e.write_all(&body).unwrap();
+            e.finish().unwrap()
+        };
+        let bz = {
+            let mut e = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::fast());
+            e.write_all(&body).unwrap();
+            e.finish().unwrap()
+        };
+        let xz = {
+            let mut e = lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+            e.write_all(&body).unwrap();
+            e.finish().unwrap()
+        };
+        for (name, bytes) in [("pack.tar.gz", gz), ("pack.tar.bz2", bz), ("pack.tar.xz", xz)] {
+            let p = d.join(name);
+            std::fs::write(&p, &bytes).unwrap();
+            let size = bytes.len() as u64;
+            let o = verify(&p, size, "", "", &Ctl::default());
+            assert!(matches!(o, Outcome::Intact { .. }), "{name}: {o:?}");
+            // Damage anywhere in the compressed data: always caught.
+            for at in [size / 4, size / 2, size - 80] {
+                std::fs::write(&p, &bytes).unwrap();
+                damage(&p, at as usize);
+                let o = verify(&p, size, "", "", &Ctl::default());
+                assert!(matches!(o, Outcome::Damaged { .. }), "{name} at {at}: {o:?}");
+            }
         }
-        let size = std::fs::metadata(&p).unwrap().len();
-        let o = verify(&p, size, "", "", &Ctl::default());
-        assert!(matches!(o, Outcome::Intact { .. }), "{o:?}");
-        damage(&p, (size / 2) as usize);
-        let o = verify(&p, size, "", "", &Ctl::default());
-        assert!(matches!(o, Outcome::Damaged { .. }), "{o:?}");
         std::fs::remove_dir_all(&d).unwrap();
     }
 
@@ -440,7 +505,9 @@ mod tests {
     /// installed. The sample is from libarchive's own tests.
     #[test]
     fn rar_through_libarchive() {
-        let tar = Path::new("bsdtar");
+        // Windows' tar.exe is bsdtar: on Windows this tests exactly what Haul runs.
+        let tar_path = if cfg!(windows) { crate::extract::system_tar() } else { "bsdtar".into() };
+        let tar = tar_path.as_path();
         if std::process::Command::new(tar).arg("--version").output().is_err() {
             return;
         }

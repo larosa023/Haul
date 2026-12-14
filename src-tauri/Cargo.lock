@@ -1945,12 +1945,15 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "bytes",
+ "bzip2",
  "chrono",
  "clipboard-win",
+ "flate2",
  "fs4",
  "futures-util",
  "hex",
  "librqbit",
+ "lzma-rust2 0.19.0",
  "netdev",
  "parking_lot 0.12.5",
  "percent-encoding",
@@ -3085,6 +3088,9 @@ name = "lzma-rust2"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c1bf3331fb5cf60f2ef15b63361f6cc39492a5d94c096053c395515e17d147f"
+dependencies = [
+ "sha2 0.11.3",
+]
 
 [[package]]
 name = "lzma-rust2"

@@ -35,6 +35,10 @@ percent-encoding = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
 sevenz-rust2 = { version = "0.21", default-features = false, features = ["util", "bzip2"] }
+# Verify: .tar.gz / .tar.bz2 / .tar.xz checked against their stream checksums (already used by other dependencies).
+flate2 = "1"
+bzip2 = "0.6"
+lzma-rust2 = { version = "0.19", default-features = false, features = ["std", "xz"] }
 netdev = "0.47"
 base64 = "0.22"
 sha1 = "0.10"
