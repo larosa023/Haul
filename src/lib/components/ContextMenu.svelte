@@ -39,6 +39,13 @@
   }
 
   const ids = () => [...selection];
+  // Finished direct, debrid and video downloads (torrents use Force recheck).
+  const verifiable = $derived(sel.filter((i) => i.status === 'completed' && (i.kind === 'http' || i.kind === 'media')));
+  // Download again deletes the file, so it takes a second click.
+  let again = $state(false);
+  $effect(() => {
+    if (!pos) again = false;
+  });
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -76,6 +83,25 @@
         title="Verify the files on disk against the torrent's piece hashes; missing or damaged pieces are downloaded again"
         onclick={() => act(() => Promise.all(sel.filter((i) => i.status !== 'checking' && i.status !== 'metadata').map((i) => api.forceRecheck(i.id))))}
       ><Icon name="check" size={15} />Force recheck</button>
+    {/if}
+    {#if verifiable.length && verifiable.length === sel.length}
+      {#if verifiable.every((i) => i.verifying)}
+        <button role="menuitem" onclick={() => act(() => Promise.all(verifiable.map((i) => api.verifyCancel(i.id))))}><Icon name="x" size={15} />Stop verifying</button>
+      {:else}
+        <button
+          role="menuitem"
+          title="Check the file isn't damaged: archives are tested against the checksums stored inside them, like WinRAR's Test"
+          onclick={() => act(() => Promise.all(verifiable.filter((i) => !i.verifying).map((i) => api.verify(i.id))))}
+        ><Icon name="check" size={15} />Verify files</button>
+      {/if}
+    {/if}
+    {#if one && one.kind === 'http' && one.verifyState === 'damaged' && !one.verifying}
+      <button
+        role="menuitem"
+        class:danger={again}
+        title="Delete this file and download it again from scratch{one.debrid ? ' (with a fresh link)' : ''}"
+        onclick={() => (again ? act(() => api.redownload(one.id)) : (again = true))}
+      ><Icon name="refresh" size={15} />{again ? 'Click again to delete and download again' : 'Download again'}</button>
     {/if}
     <hr />
     <button role="menuitem" onclick={() => act(async () => refreshOrder(await api.move(ids(), 'top')))}><Icon name="top" size={15} />Move to top</button>

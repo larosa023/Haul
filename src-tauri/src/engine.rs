@@ -1792,6 +1792,14 @@ pub fn resume(ids: Vec<u64>) {
 pub async fn remove(ids: Vec<u64>, delete_files: bool) {
     for id in &ids {
         rt().rechecking.remove(id);
+        crate::verify::cancel(*id);
+    }
+    // Verify holds the file open: let it let go before the file is deleted.
+    for _ in 0..40 {
+        if !ids.iter().any(|id| crate::verify::running(*id).is_some()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     for id in ids {
         let it = model::with(|st| st.get(id).cloned());
@@ -1874,6 +1882,100 @@ pub fn retry(ids: Vec<u64>) {
     for id in ids {
         rt().retry_at.remove(&id);
     }
+}
+
+/// Verify: checks a finished direct, debrid or video download (archives against the checksums
+/// stored inside them, files against a published checksum, otherwise complete and readable).
+/// Torrents use Force recheck. Runs in the background; the result lands on the item.
+pub fn verify(id: u64) -> Result<(), String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That download isn't there any more")?;
+    if it.kind == Kind::Torrent || it.kind == Kind::Debrid {
+        return Err("Torrents are checked with Force recheck".into());
+    }
+    if it.status != Status::Completed {
+        return Err("Only finished downloads can be verified".into());
+    }
+    if it.file_name.is_empty() {
+        return Err("This download has no file to verify".into());
+    }
+    let ctl = crate::verify::begin(id).ok_or("It's already being verified")?;
+    model::with(|st| {
+        if let Some(i) = st.get_mut(id) {
+            i.verify_state.clear();
+            i.verify_note.clear();
+        }
+    });
+    let size = if it.kind == Kind::Http { it.size } else { 0 };
+    std::thread::spawn(move || {
+        let path = it.file_path();
+        let out = crate::verify::verify(&path, size, &it.sha256, &it.git_sha1, &ctl);
+        crate::verify::end(id);
+        use crate::verify::Outcome;
+        let (state, note) = match out {
+            Outcome::Intact { what } => ("intact", what),
+            Outcome::Damaged { what } => ("damaged", what),
+            Outcome::Readable { what } => ("readable", what),
+            Outcome::Unchecked { what } => ("unchecked", what),
+            Outcome::Stopped => ("", String::new()),
+        };
+        model::with(|st| {
+            if let Some(i) = st.get_mut(id) {
+                i.verify_state = state.into();
+                i.verify_note = note;
+                if !state.is_empty() {
+                    i.verified_at = chrono::Utc::now().timestamp();
+                }
+            }
+        });
+        model::mark_dirty();
+        if state == "damaged" {
+            notify::show(id, "Damaged download", &it.name, false);
+        } else if !state.is_empty() {
+            notify::show(id, if state == "intact" { "Verified: all good" } else { "Verify finished" }, &it.name, true);
+        }
+    });
+    Ok(())
+}
+
+pub fn verify_cancel(id: u64) {
+    crate::verify::cancel(id);
+}
+
+/// Download again: deletes a finished direct or debrid download and fetches it from scratch.
+/// Debrid downloads get a fresh link from the service.
+pub fn redownload(id: u64) -> Result<(), String> {
+    if crate::verify::running(id).is_some() {
+        return Err("Wait for Verify to finish, or stop it".into());
+    }
+    model::with(|st| {
+        let i = st.get_mut(id).ok_or("That download isn't there any more")?;
+        if i.kind != Kind::Http {
+            return Err("Only direct and debrid downloads can be downloaded again this way".to_string());
+        }
+        let _ = std::fs::remove_file(i.file_path());
+        if !i.debrid_link.is_empty() {
+            i.debrid_renewed = false;
+            i.source.clear();
+        }
+        i.segments.clear();
+        i.done = 0;
+        i.file_name.clear();
+        i.error.clear();
+        i.retries = 0;
+        i.paused = false;
+        i.hash_state.clear();
+        i.verify_state.clear();
+        i.verify_note.clear();
+        i.verified_at = 0;
+        i.extracted = false;
+        i.status = Status::Queued;
+        i.notified = false;
+        i.finished_at = 0;
+        Ok(())
+    })?;
+    rt().retry_at.remove(&id);
+    model::mark_dirty();
+    Ok(())
 }
 
 /// Moves items in the queue: "top", "up", "down", "bottom".

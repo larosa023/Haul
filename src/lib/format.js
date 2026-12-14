@@ -58,6 +58,10 @@ export function date(unix) {
 
 /** Status shown in the list. */
 export function statusLabel(item) {
+  if (item.verifying) {
+    const [d, t] = item.verifying;
+    return t > 0 ? `Verifying… ${Math.min(100, Math.floor((d / t) * 100))}%` : 'Verifying…';
+  }
   switch (item.status) {
     case 'queued': return 'Queued';
     case 'metadata': return 'Getting info';

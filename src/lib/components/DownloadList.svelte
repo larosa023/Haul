@@ -90,6 +90,9 @@
   function sub(it: Item) {
     if (it.status === 'error') return it.error;
     if (it.note) return it.note;
+    if (it.verifying) return 'Verifying files…';
+    if (it.verifyState === 'damaged') return `Damaged: ${it.verifyNote}`;
+    if (it.verifyState === 'intact') return `Verified: ${it.verifyNote}`;
     if (it.hashState === 'ok') return 'SHA-256 verified';
     if (it.kind === 'torrent' && (it.status === 'downloading' || it.status === 'seeding')) return `${it.peers} peers${it.speedUp ? ` · ↑ ${speed(it.speedUp)}` : ''}`;
     if (it.kind === 'media') return it.media || it.category;
@@ -144,7 +147,7 @@
               <span class="kind" title={it.debrid ? `Through ${dname}` : undefined}><Icon name={it.kind === 'debrid' || it.debrid ? 'cloud' : it.kind === 'torrent' ? 'magnet' : it.kind === 'media' ? (it.category === 'Music' ? 'music' : 'video') : 'file'} size={16} /></span>
               <span class="names">
                 <span class="title" title={it.name}>{it.name}</span>
-                {#if !compact}<span class="subline" class:errtext={it.status === 'error'} title={sub(it)}>{sub(it)}</span>{/if}
+                {#if !compact}<span class="subline" class:errtext={it.status === 'error' || (it.verifyState === 'damaged' && !it.verifying)} title={sub(it)}>{sub(it)}</span>{/if}
               </span>
               {#if it.held}<button class="hold" title="Held for review: click to see what was found" onclick={(e) => { e.stopPropagation(); openReview(it.id); }}><Icon name="shield" size={11} stroke={2.4} />Review</button>{:else if it.scanning}<span class="sg scan" title="Checking safety: {it.scanning[0]} of {it.scanning[1]} files"><span class="spinner"></span></span>{:else if it.safety && (it.safety.stage === 'file' || it.safety.grade >= 'D')}<span class="sg g{it.safety.grade}" class:flag={it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} title="Safety {it.safety.grade} ({it.safety.score}/100): {it.safety.findings[0]?.text ?? ''}">{it.safety.grade}</span>{/if}
               {#if it.priority > 0}<span class="chip pri" title="High priority">High</span>{/if}
@@ -152,7 +155,7 @@
             </span>
             <span class="c-size">{it.size ? bytes(it.size) : '—'}</span>
             <span class="c-prog">
-              <span class="bar"><span class="fill" style="width: {it.status === 'metadata' ? 0 : pct}%"></span>{#if it.status === 'metadata' || (it.status === 'checking' && !it.done)}<span class="indet"></span>{/if}</span>
+              <span class="bar"><span class="fill" style="width: {it.status === 'metadata' ? 0 : it.verifying ? (it.verifying[1] ? (it.verifying[0] / it.verifying[1]) * 100 : 0) : pct}%"></span>{#if it.status === 'metadata' || (it.status === 'checking' && !it.done)}<span class="indet"></span>{/if}</span>
               <span class="pct">{it.status === 'metadata' ? '' : `${pct >= 99.95 || pct === 0 ? pct.toFixed(0) : pct.toFixed(1)}%`}</span>
             </span>
             <span class="c-speed" class:hot={it.status === 'downloading' && it.speedDown > 0}>{it.status === 'downloading' ? speed(it.speedDown) : it.status === 'seeding' ? speed(it.speedUp) : ''}</span>

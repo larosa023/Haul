@@ -178,6 +178,23 @@ pub async fn force_recheck(id: u64) -> R<()> {
     engine::force_recheck(id).await
 }
 
+/// Verify: checks a finished direct, debrid or video download.
+#[tauri::command]
+pub fn verify_item(id: u64) -> R<()> {
+    engine::verify(id)
+}
+
+#[tauri::command]
+pub fn verify_cancel(id: u64) {
+    engine::verify_cancel(id)
+}
+
+/// Download again: fetches a damaged download from scratch (debrid: with a fresh link).
+#[tauri::command]
+pub fn redownload(id: u64) -> R<()> {
+    engine::redownload(id)
+}
+
 /// Plays a download in a video player, while it downloads.
 #[tauri::command]
 pub async fn play(id: u64) -> R<String> {

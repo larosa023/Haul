@@ -1,6 +1,6 @@
 [package]
 name = "haul"
-version = "0.9.1"
+version = "0.10.0"
 description = "A clean download manager and torrent client for Windows"
 edition = "2021"
 rust-version = "1.85"
@@ -65,6 +65,11 @@ strip = true
 
 # Haul's patches to the torrent engine: Windows adapter binding, MSE encryption,
 # per-torrent live limits, file priorities and sequential mode. See vendor/README.md.
+
+[dev-dependencies]
+# Tests make 7z archives to verify.
+sevenz-rust2 = { version = "0.21", default-features = false, features = ["util", "bzip2", "compress"] }
+
 [patch.crates-io]
 librqbit = { path = "vendor/librqbit" }
 librqbit-dualstack-sockets = { path = "vendor/librqbit-dualstack-sockets" }

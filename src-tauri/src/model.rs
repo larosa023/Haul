@@ -145,6 +145,11 @@ pub struct Item {
     pub notified: bool,
     /// Flagged by the safety scan and paused until the user reviews it (Continue or Delete).
     pub held: bool,
+    /// Last Verify result: "", "intact", "damaged", "readable", "unchecked".
+    pub verify_state: String,
+    pub verify_note: String,
+    /// When it was last verified (unix seconds).
+    pub verified_at: i64,
 
     // Live values (not meaningful across restarts)
     #[serde(skip)]
@@ -178,6 +183,11 @@ impl Item {
     /// While a safety scan runs: files checked so far and in all.
     fn scan_progress(&self) -> Option<[u64; 2]> {
         crate::deepscan::running(self.id).map(|(d, t)| [d, t])
+    }
+
+    /// While Verify runs: bytes checked so far and in all.
+    fn verify_progress(&self) -> Option<[u64; 2]> {
+        crate::verify::running(self.id).map(|(d, t)| [d, t])
     }
 
     /// What's shown in the list (no segments, files or cookies).
@@ -223,6 +233,10 @@ impl Item {
             "held": self.held,
             "scanning": self.scan_progress(),
             "debridId": self.debrid_id,
+            "verifyState": self.verify_state,
+            "verifyNote": self.verify_note,
+            "verifiedAt": self.verified_at,
+            "verifying": self.verify_progress(),
         })
     }
 }

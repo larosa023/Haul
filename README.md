@@ -39,6 +39,7 @@ Haul does what IDM, qBittorrent and a video downloader do, in a single small app
   - **Download in order** (sequential), to preview videos while they download.
   - **Seeding limits** by ratio and time, globally or per torrent, and a limit on how many torrents seed at once.
   - **Force recheck** (right-click a torrent): verifies the files on disk against the torrent's piece hashes, keeps the good pieces and downloads missing or damaged ones again. Shows "Checking… %"; a torrent you paused stays paused, an active one carries on.
+  - **Verify files** (right-click a finished direct, debrid or video download): tests archives (.rar, .zip, .7z, .tar) against the checksums stored inside them, like WinRAR's Test, checks files with a published SHA-256, and otherwise confirms the file is complete and readable. If it's damaged, **Download again** fetches a fresh copy (debrid downloads with a fresh link).
   - **DHT, PEX, encryption** (Prefer / Require / Off, compatible with qBittorrent, Transmission and uTorrent), **UPnP and NAT-PMP** port mapping, and **IP blocklists** (eMule .dat, PeerGuardian .p2p, plain or .gz, from a link or a file).
   - **Bind torrents to a network adapter** (your VPN). If that adapter goes down, torrents stop until it's back.
 - **Real-Debrid / AllDebrid / Premiumize / TorBox.** Connect your account in **Settings → Debrid** with your API key (stored encrypted for your Windows account).

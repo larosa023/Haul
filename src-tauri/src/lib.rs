@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 mod assoc;
 mod bridge;
@@ -26,6 +27,7 @@ mod safety;
 mod deepscan;
 mod space;
 mod stream;
+mod verify;
 mod search;
 mod sorter;
 mod tools;
@@ -375,6 +377,9 @@ pub fn run() {
             commands::space_forecast,
             commands::play,
             commands::force_recheck,
+            commands::verify_item,
+            commands::verify_cancel,
+            commands::redownload,
             commands::safety_cancel,
             commands::safety_release,
             commands::safety_export,

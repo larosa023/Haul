@@ -51,6 +51,12 @@ export interface Item {
   scanning: [number, number] | null;
   /** Its id in the debrid account. */
   debridId: string;
+  /** Last Verify result: '', 'intact', 'damaged', 'readable' (no checksum to compare), 'unchecked'. */
+  verifyState: '' | 'intact' | 'damaged' | 'readable' | 'unchecked';
+  verifyNote: string;
+  verifiedAt: number;
+  /** While Verify runs: [bytes checked, bytes in all]. */
+  verifying: [number, number] | null;
 }
 
 export interface CloudItem {
@@ -492,6 +498,9 @@ export const api = {
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
   play: (id: number) => call<string>('play', { id }),
   forceRecheck: (id: number) => call<void>('force_recheck', { id }),
+  verify: (id: number) => call<void>('verify_item', { id }),
+  verifyCancel: (id: number) => call<void>('verify_cancel', { id }),
+  redownload: (id: number) => call<void>('redownload', { id }),
   spaceForecast: (dir: string, size: number, name: string) => call<SpaceForecast | null>('space_forecast', { dir, size, name }),
   safetyRelease: (id: number) => call<void>('safety_release', { id }),
   safetyExport: (id: number) => call<string>('safety_export', { id }),

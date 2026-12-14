@@ -62,6 +62,20 @@
     };
   });
 
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  // Download again deletes the file: it takes a second click (reset when the selection changes).
+  let again = $state(false);
+  $effect(() => {
+    void it?.id;
+    again = false;
+  });
+
   let scanning = $state(false);
   async function rescan(id: number) {
     scanning = true;
@@ -212,6 +226,27 @@
             {#if it.debrid}<span class="k">Through</span><span class="v">{dname} (the link is renewed automatically if it expires)</span>{/if}
             <span class="k">Connections</span><span class="v">{it.resumable ? `${it.segments || '—'} parts · resumable` : it.size ? 'Single connection (server can’t resume)' : '—'}</span>
             {#if it.sha256}<span class="k">SHA-256</span><span class="v mono">{it.sha256} {it.hashState === 'ok' ? '✓ verified' : it.hashState === 'mismatch' ? '✗ mismatch' : it.hashState === 'checking' ? '(checking…)' : '(checked when done)'}</span>{/if}
+          {/if}
+          {#if it.status === 'completed' && (it.kind === 'http' || it.kind === 'media')}
+            <span class="k">Verify</span>
+            <span class="v verify" class:bad={it.verifyState === 'damaged' && !it.verifying}>
+              {#if it.verifying}
+                <span>Verifying… {it.verifying[1] ? Math.floor((it.verifying[0] / it.verifying[1]) * 100) : 0}%</span>
+                <button class="btn sm ghost" onclick={() => run(() => api.verifyCancel(it.id))}><Icon name="x" size={13} />Stop</button>
+              {:else}
+                <span>
+                  {#if it.verifyState === 'intact'}✓ {it.verifyNote}
+                  {:else if it.verifyState === 'damaged'}✗ {it.verifyNote}
+                  {:else if it.verifyState}{it.verifyNote}
+                  {:else}Not checked yet{/if}
+                  {#if it.verifiedAt}<span class="faint"> · {date(it.verifiedAt)}</span>{/if}
+                </span>
+                <button class="btn sm ghost" onclick={() => run(() => api.verify(it.id))}><Icon name="check" size={13} />{it.verifyState ? 'Verify again' : 'Verify files'}</button>
+                {#if it.kind === 'http' && it.verifyState === 'damaged'}
+                  <button class="btn sm" class:danger={again} onclick={() => (again ? run(() => api.redownload(it.id)) : (again = true))}><Icon name="refresh" size={13} />{again ? 'Click again to confirm' : 'Download again'}</button>
+                {/if}
+              {/if}
+            </span>
           {/if}
           <span class="k">Category</span><span class="v">{it.category || '—'}</span>
           <span class="k">Added</span><span class="v">{date(it.added)}</span>
@@ -397,4 +432,6 @@
   .num .input { width: 100px; }
   .num .input.short { width: 80px; }
   .num .select { width: auto; }
+  .v.verify { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+  .v.verify.bad > span:first-child { color: var(--danger); }
 </style>

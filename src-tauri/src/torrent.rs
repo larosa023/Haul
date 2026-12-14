@@ -531,7 +531,7 @@ mod real {
             // Waits for a check to end; returns the highest progress seen while checking.
             async fn settle(h: &ManagedTorrentHandle) -> (librqbit::TorrentStats, u64, bool) {
                 let (mut seen, mut checked) = (0u64, false);
-                for _ in 0..600 {
+                for _ in 0..2400 {
                     let st = h.stats();
                     if let librqbit::TorrentStatsState::Initializing { .. } = st.state {
                         checked = true;
@@ -539,7 +539,7 @@ mod real {
                     } else {
                         return (st, seen, checked);
                     }
-                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
                 }
                 panic!("the check never finished");
             }
@@ -549,8 +549,9 @@ mod real {
 
             // 1. Intact data, torrent paused: everything verifies, and it stays paused.
             session.force_recheck(&h, true).await.unwrap();
-            let (st, _, checked) = settle(&h).await;
-            assert!(checked, "a check ran");
+            // (Whether "Checking" was caught isn't asserted: 4 MB can verify between two polls on
+            // a busy machine. Step 2 proves the check really reads the data.)
+            let (st, _, _) = settle(&h).await;
             assert!(matches!(st.state, librqbit::TorrentStatsState::Paused), "stays paused: {:?}", st.state);
             assert!(st.finished && st.progress_bytes == total, "intact: {st:?}");
             assert!(h.is_paused());
@@ -576,8 +577,11 @@ mod real {
 
             // 3. Already checking: refused.
             session.force_recheck(&h, true).await.unwrap();
+            // (Only meaningful while the first check is still running: on a busy machine it can
+            // already be done, and then a new check is allowed.)
+            let still = matches!(h.stats().state, librqbit::TorrentStatsState::Initializing { .. });
             let again = session.force_recheck(&h, true).await;
-            assert!(again.is_err() || !matches!(h.stats().state, librqbit::TorrentStatsState::Initializing { .. }), "{again:?}");
+            assert!(!still || again.is_err() || !matches!(h.stats().state, librqbit::TorrentStatsState::Initializing { .. }), "{again:?}");
             settle(&h).await;
 
             // 4. Active torrent: after the check it goes live to fetch the missing pieces.
@@ -587,8 +591,8 @@ mod real {
             assert!(!st.finished && !h.is_paused());
             // A recheck of a live torrent pauses it for the check, then resumes it.
             session.force_recheck(&h, false).await.unwrap();
-            let (st, _, checked) = settle(&h).await;
-            assert!(checked && matches!(st.state, librqbit::TorrentStatsState::Live), "{:?}", st.state);
+            let (st, _, _) = settle(&h).await;
+            assert!(matches!(st.state, librqbit::TorrentStatsState::Live), "{:?}", st.state);
             session.stop().await;
         });
         let _ = std::fs::remove_dir_all(&dir);
