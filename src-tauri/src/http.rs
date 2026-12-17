@@ -1077,6 +1077,8 @@ mod e2e {
                 source: url.clone(),
                 save_dir: out.to_string_lossy().to_string(),
                 connections: 8,
+                // Paused, so the app's queue (run by other tests at the same time) leaves it to this test.
+                paused: true,
                 ..Default::default()
             })
         });
@@ -1115,7 +1117,15 @@ mod e2e {
         let current = Arc::new(parking_lot::Mutex::new((v1.clone(), "\"v1\"".to_string())));
         let port = serve_versions(current.clone(), false).await;
         let id = model::with(|s| {
-            s.insert(model::Item { source: format!("http://127.0.0.1:{port}/f"), save_dir: out.to_string_lossy().to_string(), file_name: "changed.bin".into(), connections: 6, ..Default::default() })
+            s.insert(model::Item {
+                source: format!("http://127.0.0.1:{port}/f"),
+                save_dir: out.to_string_lossy().to_string(),
+                file_name: "changed.bin".into(),
+                connections: 6,
+                // Paused, so the app's queue (run by other tests at the same time) leaves it to this test.
+                paused: true,
+                ..Default::default()
+            })
         });
         let ctl = Control::new();
         ctl.limiter.set_rate(4 * 1024 * 1024); // slow enough to pause it partway
