@@ -684,7 +684,6 @@ async fn add_qbittorrent(t: &QbTorrent, paused_all: bool, rename: bool, out: &mu
             ratio_limit: t.ratio_limit,
             seed_time_limit: t.seed_time_limit,
             eta: -1,
-            note: "Checking what's already on disk".into(),
             ..Default::default()
         })
     });
