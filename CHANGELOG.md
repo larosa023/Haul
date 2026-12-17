@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - **RSS auto-download**: a new **Feeds** page follows RSS and Atom feeds (trackers, Prowlarr, Jackett, nyaa, release sites) and downloads new torrents that match your rules, like qBittorrent's RSS downloader.
   - Each feed is checked on its own schedule (5 minutes to a day; 30 minutes by default), and a feed that stops working shows why.
