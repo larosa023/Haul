@@ -534,15 +534,14 @@
           </div>
         {/if}
         <h3>Archives</h3>
+        <p class="muted small">Haul extracts ZIP, 7z, RAR and tar (.gz, .bz2, .xz) itself, split archives and passwords too. The archive is only read, never changed. Extracting can be stopped and continues where it left off, and what comes out is checked for safety like a download.</p>
         <div class="group">
-          <SettingRow title="Extract finished archives" description="zip, 7z and rar (multi-part too). Files go next to the archive, in a folder when there’s more than one.">
+          <SettingRow title="Extract finished archives" description="Files go next to the archive, in a folder when there’s more than one. You can also extract any download from its details or right-click menu.">
             <Switch checked={s.autoExtract} label="Auto-extract" onchange={(v) => set('autoExtract', v)} />
           </SettingRow>
-          {#if s.autoExtract}
-            <SettingRow title="Delete the archive after extracting" description="Only for direct downloads; torrents keep their archives so they can keep seeding.">
-              <Switch checked={s.deleteArchiveAfterExtract} label="Delete archive" onchange={(v) => set('deleteArchiveAfterExtract', v)} />
-            </SettingRow>
-          {/if}
+          <SettingRow title="Delete the archive after extracting" description="Only for direct downloads, and only once everything came out intact. Torrents keep their archives so they can keep seeding.">
+            <Switch checked={s.deleteArchiveAfterExtract} label="Delete archive" onchange={(v) => set('deleteArchiveAfterExtract', v)} />
+          </SettingRow>
         </div>
 
       {:else if section.id === 'speed'}

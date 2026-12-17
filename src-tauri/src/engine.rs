@@ -1204,7 +1204,11 @@ pub fn extract_now(id: u64, password: Option<String>) -> Result<(), String> {
     if extract::running(id).is_some() {
         return Err("It's already extracting".into());
     }
-    if archives_of(&it).iter().all(|a| it.extracted_parts.contains(&part_key(a))) {
+    let archives = archives_of(&it);
+    if archives.is_empty() {
+        return Err("There's no archive in this download".into());
+    }
+    if archives.iter().all(|a| it.extracted_parts.contains(&part_key(a))) {
         return Err("There's nothing left to extract".into());
     }
     std::thread::spawn(move || {

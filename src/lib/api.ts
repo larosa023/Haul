@@ -49,6 +49,12 @@ export interface Item {
   held: boolean;
   /** While a safety scan runs: [files checked, files in all]. */
   scanning: [number, number] | null;
+  /** Its archives are extracted. */
+  extracted: boolean;
+  /** Extraction: '' (not tried), running, stopped, password, nospace, waiting, error or done. */
+  extractState: '' | 'running' | 'stopped' | 'password' | 'nospace' | 'waiting' | 'error' | 'done';
+  /** While extracting: [bytes done, bytes in all]. */
+  extracting: [number, number] | null;
   /** Its id in the debrid account. */
   debridId: string;
   /** Last Verify result: '', 'intact', 'damaged', 'readable' (no checksum to compare), 'unchecked'. */
@@ -457,6 +463,13 @@ export function on<T>(event: string, fn: (payload: T) => void): Promise<Unlisten
   return listen<T>(event, (e) => fn(e.payload));
 }
 
+/** Names Haul can extract (multi-part sets included). */
+export const isArchiveName = (n: string) => /\.(zip|7z|rar|tar|tgz|tbz2?|txz|tar\.(gz|bz2|xz)|r\d\d|\d{3})$/i.test(n);
+
+/** Whether a finished download can be extracted (or continued) now. */
+export const canExtract = (it: Item) =>
+  (it.status === 'completed' || it.status === 'seeding') && !it.held && !it.extracting && it.extractState !== 'done' && (it.kind === 'torrent' || isArchiveName(it.fileName || it.name));
+
 export const api = {
   state: () => call<AppState>('get_state'),
   setSettings: (s: Settings) => call<Settings>('set_settings', { new: s }),
@@ -526,6 +539,8 @@ export const api = {
   setVtKey: (key: string) => call<Settings>('set_vt_key', { key }),
   setMbKey: (key: string) => call<Settings>('set_mb_key', { key }),
   safetyCancel: (id: number) => call<boolean>('safety_cancel', { id }),
+  extractNow: (id: number, password?: string) => call<void>('extract_now', { id, password: password ?? null }),
+  extractStop: (id: number) => call<boolean>('extract_stop', { id }),
   debridLibrary: () => call<CloudItem[]>('debrid_library'),
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),

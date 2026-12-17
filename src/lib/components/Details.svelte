@@ -5,8 +5,8 @@
   import SpeedGraph from './SpeedGraph.svelte';
   import SegmentMap from './SegmentMap.svelte';
   import Safety from './Safety.svelte';
-  import { api, type Item, type TorrentFile } from '../api';
-  import { app, ui, history, selection, selectedItems, toast, errorText, play } from '../state.svelte';
+  import { api, canExtract, isArchiveName, type Item, type TorrentFile } from '../api';
+  import { app, ui, history, selection, selectedItems, toast, errorText, play, extractNow } from '../state.svelte';
   import { bytes, date, duration, percent, statusLabel, speed, eta } from '../format.js';
   const isMedia = (n: string) => /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(n);
   const canPlay = (i: Item) => !i.held && (i.kind === 'http' ? isMedia(i.fileName || i.name) : i.kind === 'torrent' && (i.category === 'Video' || i.category === 'Music' || isMedia(i.name))) && i.status !== 'error' && i.status !== 'metadata';
@@ -197,6 +197,22 @@
           <div class="safe"><Safety report={it.safety} item={it} open={it.held || it.safety.grade >= 'C' || it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
         {:else if it.status === 'completed' && it.kind !== 'debrid'}
           <button class="btn sm ghost safe" disabled={scanning} onclick={() => rescan(it.id)}>{#if scanning}<span class="spinner"></span>{:else}<Icon name="shield" size={14} />{/if}Check safety</button>
+        {/if}
+        {#if it.extracting}
+          {@const pct = it.extracting[1] ? Math.min(100, (it.extracting[0] / it.extracting[1]) * 100) : 0}
+          <div class="xbox on">
+            <div class="xh"><Icon name="archive" size={15} /><b>Extracting… {pct.toFixed(0)}%</b><span class="muted">{bytes(it.extracting[0])} of {bytes(it.extracting[1])}</span><span class="grow"></span><button class="btn sm ghost" onclick={() => api.extractStop(it.id)}><Icon name="pause" size={13} />Stop</button></div>
+            <div class="xbar"><span style="width:{pct}%"></span></div>
+          </div>
+        {:else if canExtract(it) && (it.extractState !== '' || isArchiveName(it.fileName || it.name))}
+          <div class="xbox">
+            <div class="xh">
+              <Icon name="archive" size={15} />
+              <span class="muted" title={it.note}>{it.extractState === 'stopped' || it.extractState === 'running' ? 'Extracting stopped. It continues where it left off.' : it.extractState === 'password' ? 'The archive needs a password.' : it.extractState === 'nospace' || it.extractState === 'waiting' || it.extractState === 'error' ? it.note : 'Extract it here, then the files get a safety check.'}</span>
+              <span class="grow"></span>
+              <button class="btn sm" onclick={() => extractNow(it.id)}>{it.extractState === 'password' ? 'Enter password' : it.extractState === 'stopped' || it.extractState === 'running' || it.extractState === 'nospace' || it.extractState === 'waiting' ? 'Continue' : it.extractState === 'error' ? 'Try again' : 'Extract'}</button>
+            </div>
+          </div>
         {/if}
         {#if canPlay(it) && !(it.status === 'completed' || it.status === 'seeding')}
           <div class="xbox play">
@@ -404,6 +420,13 @@
   .maplbl { font-size: 11px; }
   .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .safe { max-width: 620px; align-self: flex-start; }
+  .xbox { max-width: 620px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+  .xbox.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .xh { display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
+  .xh .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .xh .grow { flex: 1; }
+  .xbar { height: 5px; border-radius: 5px; background: var(--surface-strong); overflow: hidden; }
+  .xbar span { display: block; height: 100%; background: var(--accent); transition: width 0.4s; }
   div.safe { align-self: stretch; }
   .grid { display: grid; grid-template-columns: 110px 1fr; gap: 7px 14px; font-size: 12.5px; align-items: baseline; }
   .k { color: var(--text-3); }

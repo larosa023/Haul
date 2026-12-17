@@ -55,7 +55,7 @@ Haul does what IDM, qBittorrent and a video downloader do, in a single small app
   - **Torrents through Real-Debrid**: Real-Debrid downloads the torrent on its servers, then Haul fetches the files over HTTPS (no seeding, no torrent traffic from your PC). Pick the files, follow Real-Debrid's progress in the list, and the files land in the torrent's folders. Off, Ask each time, or Always.
 - **One list for everything**: name, size, progress, speed, time left and status, with **Downloading, Seeding, Completed, Paused and Errors** filters and search. The list only draws what's on screen, so hundreds of torrents stay smooth.
 - **Sorting.** Downloads go into folders you choose (Video, Music, Games, Software, Archives, Documents, Images, Other) by rules you can edit: file type, size and site.
-- **Auto-extract** finished zip, 7z and rar archives (multi-part too), and optionally delete the archive after.
+- **Built-in extractor** for zip, 7z, rar and tar (multi-part and password-protected too), automatic or with one click: the archive is only read, extracting can be stopped and continued, and it checks the space first. Optionally deletes the archive after.
 - **Speed limits**: global and per download, a **limited speed** you can switch on with the turtle button or by **schedule** (e.g. limited during the day, full speed at night), and a **queue** with a maximum number of downloads at once and High / Normal / Low priority.
 - **Browser extension** for Chromium browsers (Chrome, Edge, Drift…) and **Firefox** that sends downloads to Haul, with **Download with Haul** in the right-click menu and a **Download video with Haul** button on video pages. Alt+click lets the browser keep one.
 - **Mini window**: a small always-on-top window with active downloads, total speed and Pause all, from the tray or `Ctrl+Alt+H`.
@@ -141,7 +141,7 @@ src-tauri/src/
   rss.rs             RSS feeds and auto-download rules (kept in rss.json)
   debrid.rs secret.rs  Real-Debrid, and the encrypted API key
   torrent.rs         the librqbit session (DHT, PEX, encryption, UPnP, NAT-PMP, blocklists, adapter)
-  sorter.rs extract.rs  sorting rules, and zip / 7z / rar extraction
+  sorter.rs extract/    sorting rules, and zip / 7z / rar / tar extraction
   bridge.rs          the local endpoint the browser extension talks to
   clipboard.rs notify.rs tray.rs assoc.rs  Windows integration
   updater.rs guard.rs  updates with checksum checks and automatic rollback

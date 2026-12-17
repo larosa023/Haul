@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import { api } from '../api';
-  import { ui, selection, selectedItems, refreshOrder, toast, errorText, play } from '../state.svelte';
+  import { api, canExtract } from '../api';
+  import { ui, selection, selectedItems, refreshOrder, toast, errorText, play, extractNow } from '../state.svelte';
 
   let pos: { x: number; y: number } | null = $state(null);
   let el: HTMLDivElement | undefined = $state();
@@ -69,6 +69,11 @@
         <button role="menuitem" onclick={() => act(() => play(one.id))}><Icon name="play" size={15} />{one.status === 'completed' || one.status === 'seeding' ? 'Play' : 'Play while downloading'}</button>
       {/if}
       <button role="menuitem" onclick={() => act(() => api.reveal(one.id))}><Icon name="folder" size={15} />Show in folder</button>
+      {#if one.extracting}
+        <button role="menuitem" onclick={() => act(() => api.extractStop(one.id))}><Icon name="pause" size={15} />Stop extracting</button>
+      {:else if canExtract(one)}
+        <button role="menuitem" onclick={() => act(() => extractNow(one.id))}><Icon name="archive" size={15} />{one.extractState === 'stopped' || one.extractState === 'running' || one.extractState === 'nospace' || one.extractState === 'waiting' ? 'Continue extracting' : 'Extract'}</button>
+      {/if}
       <hr />
     {/if}
     <button role="menuitem" onclick={() => act(() => api.resume(ids()))}><Icon name="play" size={15} />Resume</button>

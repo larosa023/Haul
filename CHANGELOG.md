@@ -11,6 +11,16 @@
 - **Import from qBittorrent or IDM** in **Settings → Import**. Haul reads the other app's list, shows it with sizes, progress and folders, and adds only what you pick. It never changes or deletes the other app's files.
   - qBittorrent: torrents come over with their save folders, file picks and priorities, categories (matched to Haul's folders), trackers, ratio and seeding-time limits, speed limits, download-in-order and stopped state. Data already on disk is checked rather than downloaded again, whichever folder layout qBittorrent used. Works with a portable qBittorrent too. Optionally renames qBittorrent's unfinished `.!qB` files so their data is kept.
   - IDM: the download list from Windows, or an IDM export (`.ef2`) or text file. Finished downloads still on disk come over as finished; unfinished ones are added paused and start over.
+- **Built-in extractor, rebuilt.** Haul extracts ZIP, 7z, RAR (RAR4 and RAR5) and tar (.gz, .bz2, .xz) itself, with no other program needed:
+  - Multi-part sets (.part1.rar, .r00, .7z.001, .zip.001): Haul waits until every part is in, then extracts once. A missing part is named.
+  - Password-protected archives (ZIP, 7z, RAR, names hidden too): Haul asks for the password and says plainly when it's wrong. It isn't saved.
+  - The archive is only ever read, never changed. Files come out into a hidden folder next to it and are moved into place only once everything is intact, so a damaged archive leaves nothing half-done behind.
+  - **Stop** and **Continue**: extracting can be stopped from the details panel or right-click menu, and continues where it left off, even after Haul or Windows restarts.
+  - Checks the space first and stops cleanly with how much room it needs, instead of filling the drive.
+  - Fast: large ZIP and 7z archives are extracted on several cores at once.
+  - Safe names: files that would land outside the folder, links and Windows-reserved names (CON, NUL…) are skipped or renamed, and the result says how many were left out.
+  - **Extract** button for any finished archive, not only with auto-extract on; progress shows as **Extracting… %** in the list.
+  - What comes out still gets the security scan, and "Mark downloads as from the internet" still applies.
 
 ## 0.10.0
 
