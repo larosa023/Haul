@@ -189,6 +189,16 @@ pub fn verify_cancel(id: u64) {
     engine::verify_cancel(id)
 }
 
+#[tauri::command]
+pub fn extract_now(id: u64, password: Option<String>) -> Result<(), String> {
+    engine::extract_now(id, password)
+}
+
+#[tauri::command]
+pub fn extract_stop(id: u64) {
+    engine::extract_stop(id)
+}
+
 /// Download again: fetches a damaged download from scratch (debrid: with a fresh link).
 #[tauri::command]
 pub fn redownload(id: u64) -> R<()> {

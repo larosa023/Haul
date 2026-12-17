@@ -142,6 +142,11 @@ pub struct Item {
     pub safety: Option<crate::safety::Report>,
 
     pub extracted: bool,
+    /// Extracting: "", "running", "stopped", "password", "nospace", "waiting", "error", "done".
+    pub extract_state: String,
+    /// Archives of this download that are already extracted (file names), so Continue and
+    /// Extract don't do them twice.
+    pub extracted_parts: Vec<String>,
     pub notified: bool,
     /// Flagged by the safety scan and paused until the user reviews it (Continue or Delete).
     pub held: bool,
@@ -188,6 +193,11 @@ impl Item {
     /// While Verify runs: bytes checked so far and in all.
     fn verify_progress(&self) -> Option<[u64; 2]> {
         crate::verify::running(self.id).map(|(d, t)| [d, t])
+    }
+
+    /// While extracting: bytes out so far and in all.
+    fn extract_progress(&self) -> Option<[u64; 2]> {
+        crate::extract::running(self.id).map(|(d, t)| [d, t])
     }
 
     /// What's shown in the list (no segments, files or cookies).
@@ -237,6 +247,9 @@ impl Item {
             "verifyNote": self.verify_note,
             "verifiedAt": self.verified_at,
             "verifying": self.verify_progress(),
+            "extracted": self.extracted,
+            "extractState": self.extract_state,
+            "extracting": self.extract_progress(),
         })
     }
 }

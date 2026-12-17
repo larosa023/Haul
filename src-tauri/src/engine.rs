@@ -110,6 +110,10 @@ pub fn init(app: AppHandle) {
                 _ => {}
             }
             it.note.clear();
+            // Haul closed mid-extraction: what's finished is still there for Continue.
+            if it.extract_state == "running" {
+                it.extract_state = "stopped".into();
+            }
         }
     });
     model::mark_dirty();
@@ -1034,56 +1038,199 @@ fn after_finish(id: u64) {
 fn finish_rest(id: u64, reviewed: bool) {
     let Some(it) = model::with(|st| st.get(id).cloned()) else { return };
     let s = settings::get();
-    if s.auto_extract && !it.extracted {
-        let archives: Vec<std::path::PathBuf> = if it.kind == Kind::Http {
-            vec![it.file_path()]
-        } else {
-            torrent::files(&it.info_hash)
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| it.file_prio.get(*i).copied().unwrap_or(1) > 0)
-                .map(|(_, (p, _))| std::path::Path::new(&it.save_dir).join(p))
-                .collect()
-        };
-        for a in archives {
-            let name = a.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if !extract::is_archive(&name) || extract::is_secondary_part(&name) {
-                continue;
+    if s.auto_extract && !it.extracted && matches!(extract_all(id, None, reviewed), Flow::Held) {
+        return;
+    }
+    notify_done(id);
+}
+
+enum Flow {
+    Done,
+    Held,
+    Stopped,
+}
+
+/// The archives a download brings: its file, or a torrent's (wanted) archive files. Only the
+/// first part of a set counts; a later part stands in for its first part when that one is
+/// there (so finishing the last part of a set starts the extraction).
+fn archives_of(it: &Item) -> Vec<std::path::PathBuf> {
+    let files: Vec<std::path::PathBuf> = if it.kind == Kind::Torrent {
+        torrent::files(&it.info_hash)
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| it.file_prio.get(*i).copied().unwrap_or(1) > 0)
+            .map(|(_, (p, _))| std::path::Path::new(&it.save_dir).join(p))
+            .collect()
+    } else if it.file_name.is_empty() {
+        Vec::new()
+    } else {
+        vec![it.file_path()]
+    };
+    let mut out: Vec<std::path::PathBuf> = Vec::new();
+    for f in files {
+        let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        if !extract::is_archive(&name) && !extract::is_secondary_part(&name) {
+            continue;
+        }
+        let a = if extract::is_secondary_part(&name) {
+            match extract::first_part(&f) {
+                Some(p) => p,
+                None => continue,
             }
-            model::with(|st| st.get_mut(id).map(|i| i.note = "Extracting…".into()));
-            // Torrents keep their archives so they can still seed.
-            let delete = s.delete_archive_after_extract && it.kind == Kind::Http;
-            match extract::extract(&a, delete) {
-                Ok(out) => {
-                    model::with(|st| {
-                        st.get_mut(id).map(|i| {
-                            i.extracted = true;
-                            i.note = format!("Extracted to {}", out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
-                        })
-                    });
-                    // What came out keeps the "from the internet" mark, and gets checked too.
-                    if s.safety_motw && matches!(it.kind, Kind::Http | Kind::Media) {
-                        crate::safety::mark_tree(&out, &it.source, &it.referrer);
-                    }
-                    if s.safety_scan && s.safety_thorough {
-                        let note = model::with(|st| st.get_mut(id).map(|i| std::mem::replace(&mut i.note, "Checking extracted files…".into()))).unwrap_or_default();
-                        let r = scan_extracted(id, &out);
-                        model::with(|st| st.get_mut(id).map(|i| i.note = note));
-                        if let Some(r) = r {
-                            if s.safety_hold && !reviewed && flagged(&r) && r.files.iter().any(|f| f.path.starts_with("Extracted/") && matches!(f.verdict.as_str(), "malicious" | "suspicious")) {
-                                hold(id, &r);
-                                return;
-                            }
-                        }
-                    }
+        } else {
+            f
+        };
+        if !out.contains(&a) {
+            out.push(a);
+        }
+    }
+    out
+}
+
+fn part_key(p: &std::path::Path) -> String {
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+fn set_extract(id: u64, state: &str, note: String) {
+    model::with(|st| {
+        st.get_mut(id).map(|i| {
+            i.extract_state = state.into();
+            i.note = note;
+        })
+    });
+    model::mark_dirty();
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+}
+
+/// Extracts the download's archives that aren't out yet, then checks what came out (and holds
+/// the download if that looks unsafe, unless `reviewed`).
+fn extract_all(id: u64, password: Option<String>, reviewed: bool) -> Flow {
+    let Some(it) = model::with(|st| st.get(id).cloned()) else { return Flow::Stopped };
+    let s = settings::get();
+    // Torrents keep their archives so they can still seed.
+    let delete = s.delete_archive_after_extract && it.kind == Kind::Http;
+    let todo: Vec<_> = archives_of(&it).into_iter().filter(|a| !it.extracted_parts.contains(&part_key(a))).collect();
+    if todo.is_empty() {
+        return Flow::Done;
+    }
+    let Some(ctl) = extract::begin(id) else { return Flow::Stopped };
+    let mut outs = Vec::new();
+    let mut flow = Flow::Done;
+    for a in &todo {
+        let name = part_key(a);
+        set_extract(id, "running", "Extracting…".into());
+        let r = extract::run(a, &extract::Opts { delete_after: delete, password: password.clone() }, &ctl);
+        match r {
+            Ok(done) => {
+                let out_name = done.out.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let files = if done.files == 1 { "1 file".to_string() } else { format!("{} files", done.files) };
+                let mut note = format!("Extracted {files} to {out_name}");
+                if done.skipped > 0 {
+                    note.push_str(&format!(" ({} left out: links or unsafe names)", done.skipped));
                 }
-                Err(e) => {
-                    model::with(|st| st.get_mut(id).map(|i| i.note = format!("Couldn't extract: {e}")));
+                model::with(|st| st.get_mut(id).map(|i| i.extracted_parts.push(name.clone())));
+                set_extract(id, "running", note);
+                // What came out keeps the "from the internet" mark.
+                if s.safety_motw && matches!(it.kind, Kind::Http | Kind::Media) {
+                    crate::safety::mark_tree(&done.out, &it.source, &it.referrer);
+                }
+                outs.push(done.out);
+            }
+            Err(e) => {
+                use extract::Error as E;
+                let (state, note) = match &e {
+                    E::Stopped => ("stopped", "Extracting stopped: Continue picks up where it left off".to_string()),
+                    E::Password { wrong: false } => ("password", format!("{name} needs a password to extract")),
+                    E::Password { wrong: true } => ("password", format!("Wrong password for {name} (or it's damaged)")),
+                    E::NoSpace { .. } => ("nospace", e.to_string()),
+                    E::Waiting(m) => ("waiting", m.clone()),
+                    _ => ("error", format!("Couldn't extract: {e}")),
+                };
+                set_extract(id, state, note);
+                match &e {
+                    E::Password { wrong } => {
+                        emit("extract-password", serde_json::json!({ "id": id, "wrong": wrong, "name": name }));
+                        notify::show(id, "Needs a password to extract", &it.name, false);
+                    }
+                    E::NoSpace { .. } => notify::show(id, "Not enough room to extract", &it.name, false),
+                    E::Damaged(_) | E::Failed(_) => notify::show(id, "Couldn't extract", &it.name, false),
+                    _ => {}
+                }
+                flow = Flow::Stopped;
+                break;
+            }
+        }
+    }
+    extract::end(id);
+    if matches!(flow, Flow::Done) {
+        model::with(|st| {
+            st.get_mut(id).map(|i| {
+                i.extracted = true;
+                i.extract_state = "done".into();
+            })
+        });
+        model::mark_dirty();
+        if s.safety_scan && s.safety_thorough {
+            for out in &outs {
+                let note = model::with(|st| st.get_mut(id).map(|i| std::mem::replace(&mut i.note, "Checking extracted files…".into()))).unwrap_or_default();
+                let r = scan_extracted(id, out);
+                model::with(|st| st.get_mut(id).map(|i| i.note = note));
+                if let Some(r) = r {
+                    if s.safety_hold && !reviewed && flagged(&r) && r.files.iter().any(|f| f.path.starts_with("Extracted/") && matches!(f.verdict.as_str(), "malicious" | "suspicious")) {
+                        hold(id, &r);
+                        return Flow::Held;
+                    }
                 }
             }
         }
     }
-    notify_done(id);
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    flow
+}
+
+/// Extract (or Continue extracting) a finished download now, with a password if it needs one.
+pub fn extract_now(id: u64, password: Option<String>) -> Result<(), String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That download isn't there any more")?;
+    if !it.is_finished() {
+        return Err("Only finished downloads can be extracted".into());
+    }
+    if it.held {
+        return Err("This download is held for review".into());
+    }
+    if extract::running(id).is_some() {
+        return Err("It's already extracting".into());
+    }
+    if archives_of(&it).iter().all(|a| it.extracted_parts.contains(&part_key(a))) {
+        return Err("There's nothing left to extract".into());
+    }
+    std::thread::spawn(move || {
+        if matches!(extract_all(id, password, false), Flow::Done) {
+            if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+                emit("items", vec![v]);
+            }
+            notify::show(id, "Extracted", &it.name, true);
+        }
+    });
+    Ok(())
+}
+
+/// Stops extracting (what's finished is kept for Continue).
+pub fn extract_stop(id: u64) {
+    extract::stop(id);
+}
+
+/// Waits (briefly) for an extraction to let go of its files.
+async fn wait_extract(ids: &[u64]) {
+    for _ in 0..100 {
+        if !ids.iter().any(|id| extract::running(*id).is_some()) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }
 
 fn notify_done(id: u64) {
@@ -1834,7 +1981,9 @@ pub async fn remove(ids: Vec<u64>, delete_files: bool) {
     for id in &ids {
         rt().rechecking.remove(id);
         crate::verify::cancel(*id);
+        extract::stop(*id);
     }
+    wait_extract(&ids).await;
     // Verify holds the file open: let it let go before the file is deleted.
     for _ in 0..40 {
         if !ids.iter().any(|id| crate::verify::running(*id).is_some()) {
@@ -1845,6 +1994,12 @@ pub async fn remove(ids: Vec<u64>, delete_files: bool) {
     for id in ids {
         let it = model::with(|st| st.get(id).cloned());
         let Some(it) = it else { continue };
+        // A stopped extraction's finished files can't be continued once the download is gone.
+        if it.is_finished() {
+            for a in archives_of(&it) {
+                extract::discard(&a);
+            }
+        }
         if let Some(h) = rt().meta.remove(&id) {
             h.abort();
         }
@@ -1988,6 +2143,14 @@ pub fn redownload(id: u64) -> Result<(), String> {
     if crate::verify::running(id).is_some() {
         return Err("Wait for Verify to finish, or stop it".into());
     }
+    if extract::running(id).is_some() {
+        return Err("Wait for extracting to finish, or stop it".into());
+    }
+    if let Some(it) = model::with(|st| st.get(id).cloned()) {
+        for a in archives_of(&it) {
+            extract::discard(&a);
+        }
+    }
     model::with(|st| {
         let i = st.get_mut(id).ok_or("That download isn't there any more")?;
         if i.kind != Kind::Http {
@@ -2009,6 +2172,8 @@ pub fn redownload(id: u64) -> Result<(), String> {
         i.verify_note.clear();
         i.verified_at = 0;
         i.extracted = false;
+        i.extract_state.clear();
+        i.extracted_parts.clear();
         i.status = Status::Queued;
         i.notified = false;
         i.finished_at = 0;

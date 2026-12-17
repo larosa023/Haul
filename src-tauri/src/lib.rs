@@ -397,6 +397,8 @@ pub fn run() {
             commands::force_recheck,
             commands::verify_item,
             commands::verify_cancel,
+            commands::extract_now,
+            commands::extract_stop,
             commands::redownload,
             commands::safety_cancel,
             commands::safety_release,
