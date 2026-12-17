@@ -22,6 +22,7 @@ mod model;
 mod netif;
 mod notify;
 mod paths;
+mod rss;
 mod settings;
 mod safety;
 mod deepscan;
@@ -293,6 +294,7 @@ pub fn run() {
             tauri::async_runtime::spawn(clipboard::watch());
             tauri::async_runtime::spawn(updater::background());
             tauri::async_runtime::spawn(tools::background());
+            tauri::async_runtime::spawn(rss::background());
             if let Err(e) = register_hotkey(&s.mini_hotkey) {
                 paths::log(format!("mini window shortcut {}: {e}", s.mini_hotkey));
             }
@@ -316,6 +318,18 @@ pub fn run() {
             commands::jackett_status,
             commands::jackett_open,
             commands::search_add,
+            rss::rss_get,
+            rss::rss_articles,
+            rss::rss_add_feed,
+            rss::rss_edit_feed,
+            rss::rss_remove_feed,
+            rss::rss_refresh,
+            rss::rss_set_enabled,
+            rss::rss_save_rule,
+            rss::rss_remove_rule,
+            rss::rss_forget_episodes,
+            rss::rss_preview,
+            rss::rss_download,
             commands::search_add_indexer,
             commands::search_remove_indexer,
             commands::search_toggle_indexer,

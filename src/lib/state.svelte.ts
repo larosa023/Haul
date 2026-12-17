@@ -30,7 +30,7 @@ export const app = $state({
 });
 
 export const ui = $state({
-  view: 'list' as 'list' | 'settings' | 'search' | 'cloud',
+  view: 'list' as 'list' | 'settings' | 'search' | 'cloud' | 'feeds',
   settingsTab: 'general',
   filter: 'all' as Filter,
   search: '',

@@ -29,6 +29,11 @@ Haul does what IDM, qBittorrent and a video downloader do, in a single small app
 - **Space check**: the add windows show the free space and warn when a download, or extracting it afterwards, won't fit; a download that won't fit is paused with how much room it needs, instead of failing halfway.
 - **Live view**: a speed graph with peak and average, and a map of each connection filling its part of the file. Speeds in MB/s or Mbps.
 - **Torrent search** (`Ctrl+K`): Internet Archive built in, plus every site in Prowlarr (found, connected and started automatically, with FlareSolverr for Cloudflare-protected sites) every site in Jackett (connected the same way), and any other Torznab feeds, searched at once and sorted by seeders.
+- **RSS auto-download** (**Feeds** in the sidebar), like qBittorrent's RSS downloader. Add RSS or Atom feeds from trackers, Prowlarr, Jackett or release sites (Torznab, nyaa and ezRSS extras read: size, seeders, info hash, magnet), each checked on its own schedule (5 minutes to a day). **Download rules** pick what to grab as it comes out:
+  - **Must contain / Must not contain** as plain words (whole words, `|` for or, "quotes" for a phrase, `*` and `?` wildcards) or regular expressions; an **episode filter** (`S02`, `S01E05-`, `1x01-12; 2x03`), a size range, and which feeds the rule watches.
+  - **Duplicate protection**: each item is looked at once; a title already downloaded isn't taken again from another feed; **One copy of each episode** keeps the first release (a REPACK or PROPER may replace it once, and a season pack covers its episodes); and a torrent already in Haul is never added twice. Items already in a feed when you add it aren't downloaded by themselves.
+  - Per rule: a **category** and **folder**, **debrid** (as in Settings, Always or Never) and **add paused**. Everything else goes through the usual queue, sorting and security scan.
+  - A live **preview** shows what a rule matches in your feeds as you type, marked Would download, Duplicate or In Haul, with **Download** for the ones already there.
 - **Duplicate warnings** when a link is already downloaded or in your list.
 - **Download tracking styles**: Glow, Classic, Striped, Aurora, Blocks, Minimal or Neon.
 - **Batch downloads**: paste many links, or a pattern like `file[001-100].zip` (also `[a-z]` and steps like `[0-100:5]`).
@@ -124,11 +129,13 @@ src/
   lib/components/    sidebar, list, details, add / video / grab / Hugging Face / torrent dialogs, banners
   Mini.svelte        the mini window
   routes/Settings.svelte
+  routes/Feeds.svelte  RSS feeds and download rules
 src-tauri/src/
   engine.rs          the queue, limits, schedule, seeding rules and finished-download steps
   http.rs ftp.rs     multi-connection, resumable HTTP and FTP downloads (with changed-file checks)
   media.rs tools.rs  video and music through yt-dlp + ffmpeg, which Haul installs and updates
   grab.rs hf.rs      the site grabber, and Hugging Face models
+  rss.rs             RSS feeds and auto-download rules (kept in rss.json)
   debrid.rs secret.rs  Real-Debrid, and the encrypted API key
   torrent.rs         the librqbit session (DHT, PEX, encryption, UPnP, NAT-PMP, blocklists, adapter)
   sorter.rs extract.rs  sorting rules, and zip / 7z / rar extraction

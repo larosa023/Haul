@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **RSS auto-download**: a new **Feeds** page follows RSS and Atom feeds (trackers, Prowlarr, Jackett, nyaa, release sites) and downloads new torrents that match your rules, like qBittorrent's RSS downloader.
+  - Each feed is checked on its own schedule (5 minutes to a day; 30 minutes by default), and a feed that stops working shows why.
+  - **Rules**: Must contain / Must not contain (whole words, `|` for or, "quotes", `*` and `?` wildcards, or regular expressions), an episode filter (`S02`, `S01E05-`, `1x01-12; 2x03`), a size range, and which feeds to watch. Each rule can set the category, folder, debrid (as in Settings, Always or Never) and add paused.
+  - **Duplicate protection**: each item is only looked at once, the same title from another feed isn't downloaded again, **One copy of each episode** keeps the first release (a REPACK or PROPER may replace it once; a season pack covers its episodes), and a torrent already in Haul is never added twice. At most 15 items download from one check, so a rule that's too loose can't flood the queue.
+  - Items already in a feed when you add it aren't downloaded by themselves. The rule's live **preview** shows what it matches (Would download, Duplicate, In Haul) with **Download** for those.
+  - Downloads go through the usual queue, sorting and security scan, with a notification when a rule adds one. A failed download is tried again on the next two checks. Turn **Auto-download** off to keep checking feeds without downloading.
+
 ## 0.10.0
 
 - **Verify files** for finished downloads that aren't torrents: direct downloads, debrid downloads (Real-Debrid, AllDebrid, Premiumize, TorBox) and video/music. Right-click → **Verify files**, or **Verify** in the details panel. Torrents keep **Force recheck**.

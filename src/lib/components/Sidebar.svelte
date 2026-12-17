@@ -51,6 +51,10 @@
       <Icon name="search" size={17} />
       <span class="label">Search</span>
     </button>
+    <button class="filter" class:on={ui.view === 'feeds'} onclick={() => (ui.view = 'feeds')} title="RSS feeds and auto-download rules">
+      <Icon name="rss" size={17} />
+      <span class="label">Feeds</span>
+    </button>
     {#if app.settings?.debridEnabled}
       <button class="filter" class:on={ui.view === 'cloud'} onclick={() => (ui.view = 'cloud')} title="What's already in your debrid account">
         <Icon name="cloud" size={17} />

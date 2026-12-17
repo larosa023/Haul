@@ -63,6 +63,16 @@ struct Runtime {
     debrid_jobs: HashMap<u64, tokio::task::JoinHandle<()>>,
     /// Real-Debrid file ids, in the order the file picker showed them.
     rd_files: HashMap<u64, Vec<u64>>,
+    /// Where torrents added by a feed rule go, until their metadata is read.
+    targets: HashMap<u64, Target>,
+}
+
+/// A category / folder / paused choice made when a torrent was added (feed rules).
+#[derive(Clone, Default)]
+struct Target {
+    category: String,
+    folder: String,
+    paused: bool,
 }
 
 static RT: OnceLock<Mutex<Runtime>> = OnceLock::new();
@@ -1202,6 +1212,12 @@ pub struct TorrentAdd {
     pub direct: bool,
     /// Download through Real-Debrid (None = Settings decide).
     pub debrid: Option<bool>,
+    /// Haul category to file it under ("" = sort it as usual).
+    pub category: String,
+    /// Save here ("" = the category's folder).
+    pub folder: String,
+    /// Add it paused.
+    pub paused: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -1242,9 +1258,14 @@ pub fn add_torrent(a: TorrentAdd) -> Result<AddResult, String> {
         std::fs::create_dir_all(paths::get().torrents()).ok();
         let _ = std::fs::write(torrent::torrent_file_path(&hash), &bytes);
     }
+    let target = Target { category: a.category.trim().to_string(), folder: a.folder.trim().to_string(), paused: a.paused };
+    let chosen = (!target.category.is_empty() || !target.folder.is_empty()).then(|| target_dir(&target));
     let id = model::with(|st| {
         st.insert(Item {
             kind: if via_debrid { Kind::Debrid } else { Kind::Torrent },
+            // Real-Debrid reads these when its files come down.
+            category: if via_debrid { chosen.as_ref().map(|c| c.0.clone()).unwrap_or_default() } else { String::new() },
+            save_dir: if via_debrid { chosen.as_ref().map(|c| c.1.clone()).unwrap_or_default() } else { String::new() },
             name,
             source: if is_magnet { src.clone() } else { format!("magnet:?xt=urn:btih:{hash}") },
             info_hash: hash.clone(),
@@ -1262,6 +1283,9 @@ pub fn add_torrent(a: TorrentAdd) -> Result<AddResult, String> {
             r.awaiting.insert(id);
         }
         r.sources.insert(id, bytes);
+        if !via_debrid && (chosen.is_some() || target.paused) {
+            r.targets.insert(id, target);
+        }
     }
     if via_debrid {
         start_debrid(id);
@@ -1325,6 +1349,15 @@ fn suggest_folder(name: &str, files: &[(String, u64)], source: &str) -> (String,
     (category, base.to_string_lossy().to_string())
 }
 
+/// A rule's category and folder as (category, folder). A folder alone keeps the usual
+/// category; a category alone uses that category's folder.
+fn target_dir(t: &Target) -> (String, String) {
+    let s = settings::get();
+    let category = t.category.clone();
+    let folder = if t.folder.is_empty() { sorter::folder_for(&s, &category).to_string_lossy().to_string() } else { paths::expand_env(&t.folder) };
+    (category, folder)
+}
+
 /// Where a torrent's files go: multi-file torrents get their own folder.
 pub fn torrent_dir(base: &str, name: &str, file_count: usize) -> String {
     if file_count > 1 {
@@ -1337,7 +1370,15 @@ pub fn torrent_dir(base: &str, name: &str, file_count: usize) -> String {
 async fn on_meta(id: u64, meta: torrent::Meta) {
     let total: u64 = meta.files.iter().map(|f| f.1).sum();
     let source = model::with(|st| st.get(id).map(|i| i.source.clone())).unwrap_or_default();
-    let (category, base) = suggest_folder(&meta.name, &meta.files, &source);
+    let (mut category, mut base) = suggest_folder(&meta.name, &meta.files, &source);
+    let target = rt().targets.remove(&id).unwrap_or_default();
+    if !target.category.is_empty() || !target.folder.is_empty() {
+        let (c, f) = target_dir(&target);
+        if !c.is_empty() {
+            category = c;
+        }
+        base = f;
+    }
     let awaiting = rt().awaiting.contains(&id);
     rt().sources.remove(&id);
     model::with(|st| {
@@ -1355,7 +1396,7 @@ async fn on_meta(id: u64, meta: torrent::Meta) {
         crate::show_main_window();
     } else {
         let prio = vec![2u8; meta.files.len()];
-        let _ = confirm_torrent(TorrentConfirm { id, folder: base, priorities: prio, paused: false, sequential: false, category }).await;
+        let _ = confirm_torrent(TorrentConfirm { id, folder: base, priorities: prio, paused: target.paused, sequential: false, category }).await;
     }
 }
 

@@ -512,7 +512,86 @@ export const api = {
   uiReady: () => call<void>('ui_ready'),
   setBackdrop: (kind: string, dark: boolean) => call<void>('set_backdrop', { kind, dark }),
   setNativeFrame: (native: boolean) => call<void>('set_native_frame', { native }),
+  rssGet: () => call<RssView>('rss_get'),
+  rssArticles: (feed?: number) => call<RssArticle[]>('rss_articles', { feed }),
+  rssAddFeed: (url: string, name?: string, refresh?: number) => call<RssView>('rss_add_feed', { url, name, refresh }),
+  rssEditFeed: (feed: RssFeed) => call<RssView>('rss_edit_feed', { feed }),
+  rssRemoveFeed: (id: number) => call<RssView>('rss_remove_feed', { id }),
+  rssRefresh: (id?: number) => call<RssView>('rss_refresh', { id }),
+  rssSetEnabled: (enabled: boolean) => call<RssView>('rss_set_enabled', { enabled }),
+  rssSaveRule: (rule: RssRule) => call<RssView>('rss_save_rule', { rule }),
+  rssRemoveRule: (id: number) => call<RssView>('rss_remove_rule', { id }),
+  rssForgetEpisodes: (id: number) => call<RssView>('rss_forget_episodes', { id }),
+  rssPreview: (rule: RssRule) => call<RssPreview>('rss_preview', { rule }),
+  rssDownload: (feed: number, key: string, rule?: number) => call<number>('rss_download', { feed, key, rule }),
 };
+
+export interface RssFeed {
+  id: number;
+  name: string;
+  url: string;
+  enabled: boolean;
+  /** Minutes between checks; 0 = default (30). */
+  refresh: number;
+  lastCheck: number;
+  lastOk: number;
+  error: string;
+  primed: boolean;
+}
+
+export interface RssFeedView extends RssFeed {
+  count: number;
+  downloaded: number;
+}
+
+export interface RssRule {
+  id: number;
+  name: string;
+  enabled: boolean;
+  feeds: number[];
+  must: string;
+  mustNot: string;
+  regex: boolean;
+  episodes: string;
+  smart: boolean;
+  minSizeMb: number;
+  maxSizeMb: number;
+  category: string;
+  folder: string;
+  debrid: 'settings' | 'always' | 'never';
+  paused: boolean;
+  lastMatch: number;
+  matched: number;
+}
+
+export interface RssView {
+  enabled: boolean;
+  feeds: RssFeedView[];
+  rules: RssRule[];
+}
+
+export interface RssArticle {
+  feed: number;
+  key: string;
+  title: string;
+  link: string;
+  page: string;
+  hash: string;
+  size: number;
+  seeders: number;
+  date: number;
+  seen: number;
+  state: '' | 'old' | 'seen' | 'downloaded' | 'skipped' | 'failed';
+  note: string;
+  item: number;
+  tries: number;
+}
+
+export interface RssPreview {
+  hits: { article: RssArticle; feedName: string; episode: string; verdict: 'new' | 'downloaded' | 'duplicate' }[];
+  checked: number;
+  takesAll: boolean;
+}
 
 export interface ProwlarrStatus {
   found: boolean;

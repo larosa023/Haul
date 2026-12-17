@@ -25,6 +25,7 @@
     settings: () => import('./routes/Settings.svelte'),
     search: () => import('./routes/Search.svelte'),
     cloud: () => import('./routes/Cloud.svelte'),
+    feeds: () => import('./routes/Feeds.svelte'),
   };
   type PageKey = keyof typeof pages;
   let loaded = $state<Partial<Record<PageKey, Component>>>({});
@@ -37,7 +38,7 @@
   $effect(() => {
     if (!app.ready) return;
     const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
-    idle(() => (['settings', 'search', 'cloud'] as PageKey[]).forEach(loadPage));
+    idle(() => (['settings', 'search', 'cloud', 'feeds'] as PageKey[]).forEach(loadPage));
   });
 
   onMount(() => {
@@ -124,7 +125,7 @@
     }
     if (e.key === 'Escape') {
       if (ui.dialog) return; // dialogs close themselves
-      if (ui.view === 'settings' || ui.view === 'search' || ui.view === 'cloud') ui.view = 'list';
+      if (ui.view !== 'list') ui.view = 'list';
       else if (ui.search) ui.search = '';
       else selection.clear();
       return;
@@ -212,6 +213,8 @@
         {#if loaded.search}{@const P = loaded.search}<P />{/if}
       {:else if ui.view === 'cloud'}
         {#if loaded.cloud}{@const P = loaded.cloud}<P />{/if}
+      {:else if ui.view === 'feeds'}
+        {#if loaded.feeds}{@const P = loaded.feeds}<P />{/if}
       {:else}
         <Banners />
         <DownloadList />

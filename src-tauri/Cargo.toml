@@ -32,6 +32,7 @@ parking_lot = "0.12"
 anyhow = "1"
 url = "2"
 percent-encoding = "2"
+regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "bzip2", "lzma"] }
 sevenz-rust2 = { version = "0.21", default-features = false, features = ["util", "bzip2"] }
