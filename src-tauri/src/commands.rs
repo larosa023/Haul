@@ -985,3 +985,17 @@ pub async fn prowlarr_start() -> crate::prowlarr::Status {
 pub async fn flaresolverr_status() -> crate::flaresolverr::Status {
     crate::flaresolverr::status().await
 }
+
+/// Reads qBittorrent's or IDM's downloads for the import window (reads only; changes nothing there).
+#[tauri::command]
+pub async fn import_scan(app: String, path: Option<String>) -> R<crate::import::Scan> {
+    tauri::async_runtime::spawn_blocking(move || crate::import::scan(&app, path.as_deref().unwrap_or("")))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Adds the picked downloads from the last import scan.
+#[tauri::command]
+pub async fn import_run(keys: Vec<String>, paused: bool, rename_partial: bool) -> R<crate::import::Outcome> {
+    crate::import::run(keys, paused, rename_partial).await
+}

@@ -180,7 +180,7 @@ fn split_limit(limit: u64, http_speed: u64, torrent_speed: u64) -> (u64, u64) {
     (http.max(1024), tor.max(1024))
 }
 
-async fn tick(dt: f64) {
+pub(crate) async fn tick(dt: f64) {
     let s = settings::get();
     let (down_limit, up_limit) = settings::effective_limits(&s);
     let alt = settings::alt_active(&s);
@@ -2210,6 +2210,7 @@ mod tests {
     /// active, paused mid-check, and a failure that's retried.
     #[test]
     fn force_recheck_through_haul() {
+        let _engine = torrent::TEST_ENGINE.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("haul-recheck-app-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let data = dir.join("Show");

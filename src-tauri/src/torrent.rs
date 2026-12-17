@@ -123,6 +123,10 @@ async fn build(s: &settings::Settings, adapter: Option<&netif::Adapter>, with_bl
 }
 
 /// Starts (or restarts) the session with the current settings.
+/// Tests that start the engine take turns (starting it again stops the one that's running).
+#[cfg(test)]
+pub(crate) static TEST_ENGINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub async fn start() -> anyhow::Result<()> {
     let _guard = RESTARTING.lock().await;
     let old = SESSION.write().take();

@@ -1,6 +1,7 @@
 #![recursion_limit = "256"]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 mod assoc;
+mod bencode;
 mod bridge;
 mod clipboard;
 mod commands;
@@ -16,6 +17,7 @@ mod grab;
 mod guard;
 mod hf;
 mod http;
+mod import;
 mod limiter;
 mod media;
 mod model;
@@ -303,6 +305,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::import_scan,
+            commands::import_run,
             commands::set_settings,
             commands::reset_rules,
             commands::inspect_url,
