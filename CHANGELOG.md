@@ -8,6 +8,9 @@
   - **Duplicate protection**: each item is only looked at once, the same title from another feed isn't downloaded again, **One copy of each episode** keeps the first release (a REPACK or PROPER may replace it once; a season pack covers its episodes), and a torrent already in Haul is never added twice. At most 15 items download from one check, so a rule that's too loose can't flood the queue.
   - Items already in a feed when you add it aren't downloaded by themselves. The rule's live **preview** shows what it matches (Would download, Duplicate, In Haul) with **Download** for those.
   - Downloads go through the usual queue, sorting and security scan, with a notification when a rule adds one. A failed download is tried again on the next two checks. Turn **Auto-download** off to keep checking feeds without downloading.
+- **Import from qBittorrent or IDM** in **Settings → Import**. Haul reads the other app's list, shows it with sizes, progress and folders, and adds only what you pick. It never changes or deletes the other app's files.
+  - qBittorrent: torrents come over with their save folders, file picks and priorities, categories (matched to Haul's folders), trackers, ratio and seeding-time limits, speed limits, download-in-order and stopped state. Data already on disk is checked rather than downloaded again, whichever folder layout qBittorrent used. Works with a portable qBittorrent too. Optionally renames qBittorrent's unfinished `.!qB` files so their data is kept.
+  - IDM: the download list from Windows, or an IDM export (`.ef2`) or text file. Finished downloads still on disk come over as finished; unfinished ones are added paused and start over.
 
 ## 0.10.0
 

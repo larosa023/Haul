@@ -21,6 +21,7 @@
     { id: 'debrid', label: 'Debrid', icon: 'cloud', blurb: 'Real-Debrid, AllDebrid, Premiumize or TorBox' },
     { id: 'search', label: 'Torrent search', icon: 'search', blurb: 'Where Haul searches for torrents' },
     { id: 'browser', label: 'Browser', icon: 'puzzle', blurb: 'Send downloads from Chrome, Edge, Drift or Firefox' },
+    { id: 'import', label: 'Import', icon: 'open', blurb: 'Bring over torrents and downloads from qBittorrent or IDM' },
     { id: 'appearance', label: 'Appearance', icon: 'brush', blurb: 'Themes, accent color and layout' },
     { id: 'about', label: 'About & updates', icon: 'refresh', blurb: 'Version, updates and shortcuts' },
   ];
@@ -878,6 +879,17 @@
           <p class="faint small pad-l">Firefox forgets temporary add-ons when it closes. For a permanent install use Firefox Developer Edition or ESR with signing turned off, or the zip from the GitHub release.</p>
         </div>
         <p class="faint small">Downloads now go to Haul. Right-click a link for <strong>Download with Haul</strong>, or a page for <strong>Download video with Haul</strong>; video pages also get a small button. Hold <span class="kbd">Alt</span> while clicking a link to let the browser handle it.</p>
+
+      {:else if section.id === 'import'}
+        <div class="group">
+          <SettingRow title="qBittorrent" description="Brings over your torrents with their folders, file picks, categories and limits. Files already downloaded are checked, not downloaded again.">
+            <button class="btn sm" onclick={() => (ui.dialog = { kind: 'import', app: 'qbittorrent' })}><Icon name="magnet" size={14} />Import from qBittorrent…</button>
+          </SettingRow>
+          <SettingRow title="Internet Download Manager" description="Brings over IDM's download list: finished downloads as history, unfinished ones to download again.">
+            <button class="btn sm" onclick={() => (ui.dialog = { kind: 'import', app: 'idm' })}><Icon name="download" size={14} />Import from IDM…</button>
+          </SettingRow>
+        </div>
+        <p class="faint small">You see the list and pick what to bring before anything is added. Haul only reads the other app's files; it never changes or deletes them.</p>
 
       {:else if section.id === 'appearance'}
         <h3>Theme</h3>

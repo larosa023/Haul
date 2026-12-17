@@ -345,6 +345,37 @@ export interface GrabLink {
   text: string;
 }
 
+export interface ImportEntry {
+  key: string;
+  kind: 'torrent' | 'magnet' | 'http';
+  name: string;
+  size: number;
+  done: number;
+  folder: string;
+  category: string;
+  paused: boolean;
+  finished: boolean;
+  files: number;
+  url: string;
+  note: string;
+  status: 'ready' | 'exists' | 'unsupported';
+}
+
+export interface ImportScan {
+  app: 'qbittorrent' | 'idm';
+  location: string;
+  entries: ImportEntry[];
+  notes: string[];
+  appRunning: boolean;
+}
+
+export interface ImportOutcome {
+  added: number;
+  skipped: number;
+  failed: string[];
+  renamed: number;
+}
+
 export interface HfRepo {
   id: string;
   kind: string;
@@ -483,6 +514,8 @@ export const api = {
   toolsUpdate: () => call<ToolsState>('tools_update'),
   toolsRemove: () => call<ToolsState>('tools_remove'),
   grabLinks: (url: string) => call<GrabLink[]>('grab_links', { url }),
+  importScan: (app: 'qbittorrent' | 'idm', path?: string) => call<ImportScan>('import_scan', { app, path: path ?? null }),
+  importRun: (keys: string[], paused: boolean, renamePartial: boolean) => call<ImportOutcome>('import_run', { keys, paused, renamePartial }),
   hfList: (input: string) => call<{ repo: HfRepo; files: HfFile[] }>('hf_list', { input }),
   hfAdd: (add: { repo: HfRepo; files: HfFile[]; folder: string }) => call<number[]>('hf_add', { add }),
   hfConnect: (token: string) => call<string>('hf_connect', { token }),

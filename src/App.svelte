@@ -14,6 +14,7 @@
   import RemoveDialog from './lib/components/RemoveDialog.svelte';
   import MediaDialog from './lib/components/MediaDialog.svelte';
   import GrabDialog from './lib/components/GrabDialog.svelte';
+  import ImportDialog from './lib/components/ImportDialog.svelte';
   import HfDialog from './lib/components/HfDialog.svelte';
   import ReviewDialog from './lib/components/ReviewDialog.svelte';
   import Banners from './lib/components/Banners.svelte';
@@ -229,6 +230,7 @@
   {#if ui.dialog?.kind === 'remove'}<RemoveDialog ids={ui.dialog.ids} />{/if}
   {#if ui.dialog?.kind === 'media'}{#key ui.dialog.url}<MediaDialog url={ui.dialog.url} referrer={ui.dialog.referrer} />{/key}{/if}
   {#if ui.dialog?.kind === 'grab'}<GrabDialog url={ui.dialog.url} />{/if}
+  {#if ui.dialog?.kind === 'import'}<ImportDialog app={ui.dialog.app} />{/if}
   {#if ui.dialog?.kind === 'hf'}<HfDialog input={ui.dialog.input} />{/if}
   {#if ui.dialog?.kind === 'review'}{#key ui.dialog.id}<ReviewDialog id={ui.dialog.id} />{/key}{/if}
   <ContextMenu />

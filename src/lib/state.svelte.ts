@@ -11,6 +11,7 @@ type Dialog =
   | { kind: 'limits'; ids: number[] }
   | { kind: 'media'; url: string; referrer?: string }
   | { kind: 'grab'; url?: string }
+  | { kind: 'import'; app: 'qbittorrent' | 'idm' }
   | { kind: 'hf'; input?: string }
   | { kind: 'review'; id: number }
   | null;
