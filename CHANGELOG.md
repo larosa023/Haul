@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- **Haul on Isle.** When Isle (the Dynamic Island for Windows) is running, what Haul is downloading shows on the island live: progress, speed and time left, with **Pause** and **Resume** (one download, or all of them at once). Finished downloads pop up there with **Open** and **Show in folder**, and Haul's other alerts (held for review, not enough space) show there too, instead of Windows notifications. Turn it off in **Settings → General → Show downloads on Isle**. Nothing leaves your PC: Haul only talks to Isle on 127.0.0.1.
+
 ## 0.11.0
 
 - **RSS auto-download**: a new **Feeds** page follows RSS and Atom feeds (trackers, Prowlarr, Jackett, nyaa, release sites) and downloads new torrents that match your rules, like qBittorrent's RSS downloader.
