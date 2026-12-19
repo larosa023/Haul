@@ -147,6 +147,7 @@ export interface Settings {
   watchClipboard: boolean;
   showAddDialog: boolean;
   notifyComplete: boolean;
+  showOnIsle: boolean;
   registerHandlers: boolean;
   downloadDir: string;
   connections: number;

@@ -23,8 +23,17 @@ pub fn register() {
     }
 }
 
-/// Shows a notification for an item. With `actions`, the toast gets Open / Show in folder.
+/// Shows a notification for an item. With `actions`, it gets Open / Show in folder.
+/// On Isle when it's running (and Show on Isle is on), otherwise as a Windows notification.
 pub fn show(id: u64, title: &str, body: &str, actions: bool) {
+    if crate::isle::notify(id, title, body, actions) {
+        return;
+    }
+    toast(id, title, body, actions);
+}
+
+/// A Windows notification (toast). With `actions`, it gets Open / Show in folder.
+pub fn toast(id: u64, title: &str, body: &str, actions: bool) {
     #[cfg(windows)]
     {
         use tauri_winrt_notification::{Duration, Sound, Toast};

@@ -16,6 +16,7 @@ mod ftp;
 mod grab;
 mod guard;
 mod hf;
+mod isle;
 mod http;
 mod import;
 mod limiter;
@@ -293,6 +294,7 @@ pub fn run() {
             tray::create(&handle)?;
             engine::init(handle.clone());
             tauri::async_runtime::spawn(bridge::serve());
+            isle::start();
             tauri::async_runtime::spawn(clipboard::watch());
             tauri::async_runtime::spawn(updater::background());
             tauri::async_runtime::spawn(tools::background());

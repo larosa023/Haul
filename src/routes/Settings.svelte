@@ -375,6 +375,9 @@
           <SettingRow title="Notify when a download finishes" description="With Open and Show in folder buttons.">
             <Switch checked={s.notifyComplete} label="Notifications" onchange={(v) => set('notifyComplete', v)} />
           </SettingRow>
+          <SettingRow title="Show downloads on Isle" description="When Isle (the Dynamic Island for Windows) is running, what's downloading shows on it with Pause and Resume, and finished downloads pop up there with Open and Show in folder instead of as notifications.">
+            <Switch checked={s.showOnIsle} label="Show on Isle" onchange={(v) => set('showOnIsle', v)} />
+          </SettingRow>
         </div>
         <div class="group">
           <SettingRow title="Open magnet links and .torrent files with Haul" description={handlers.magnet && handlers.torrent ? 'Haul opens both.' : handlers.magnet ? 'Haul opens magnet links. Pick Haul for .torrent in Default Apps too.' : 'Windows asks you to confirm this in Default Apps.'}>

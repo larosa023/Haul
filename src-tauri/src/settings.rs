@@ -97,6 +97,8 @@ pub struct Settings {
     pub watch_clipboard: bool,
     pub show_add_dialog: bool,
     pub notify_complete: bool,
+    /// Show downloads on Isle (the Dynamic Island for Windows) when it's running.
+    pub show_on_isle: bool,
     pub register_handlers: bool,
 
     // Downloads
@@ -242,6 +244,7 @@ impl Default for Settings {
             watch_clipboard: true,
             show_add_dialog: true,
             notify_complete: true,
+            show_on_isle: true,
             register_handlers: true,
             download_dir: dl.to_string_lossy().to_string(),
             // 0 = Auto (by file size)
