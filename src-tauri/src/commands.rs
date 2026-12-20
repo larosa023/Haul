@@ -254,6 +254,37 @@ pub async fn move_to_category_folders() -> crate::autosort::MoveReport {
     tauri::async_runtime::spawn_blocking(crate::autosort::move_to_folders).await.unwrap_or_default()
 }
 
+/// The debrid service's list of links it made (Real-Debrid's "My Downloads").
+#[tauri::command]
+pub async fn debrid_links() -> R<Vec<crate::debrid::LinkItem>> {
+    if !crate::debrid::active() {
+        return Err("Connect a debrid service in Settings → Debrid first".into());
+    }
+    crate::debrid::links().await
+}
+
+#[derive(serde::Deserialize)]
+pub struct LinkPick {
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// Downloads files from that list.
+#[tauri::command]
+pub fn debrid_links_get(items: Vec<LinkPick>) -> R<Vec<u64>> {
+    items.iter().map(|l| engine::add_debrid_link(&l.name, &l.url, &l.link, l.size)).collect()
+}
+
+/// Removes a link from that list.
+#[tauri::command]
+pub async fn debrid_link_delete(id: String) -> R<()> {
+    crate::debrid::delete_link(&id).await
+}
+
 /// Downloads a debrid torrent with Haul's own torrent engine instead.
 #[tauri::command]
 pub async fn debrid_as_torrent(id: u64) -> R<u64> {

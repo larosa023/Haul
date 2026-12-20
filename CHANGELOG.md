@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0
+
+- **Links on the Cloud page** (Real-Debrid). Next to **Torrents**, a new **Links** view shows every file link Real-Debrid made for you, the same list as its **My Downloads** page: hoster files and each file it unlocked from a torrent, even when that torrent is gone from your account.
+  - Sorted into Movies, Shows, Games and so on, with the same category tabs and filter.
+  - **Download** one, or **Download all** of what's shown (a whole season at once). They come down at full speed with multiple connections, into their category's folder, and a fresh link is fetched automatically if one has expired.
+  - Remove a link from the list with the bin button (two clicks).
+
 ## 0.13.4
 
 - **Tidier details for debrid downloads.** The separate Real-Debrid card is gone: its progress is now one compact row in the details (a slim bar, where it stands, and **Download to this PC** for cloud-only ones), and "In your Real-Debrid cloud" is said once instead of four times.

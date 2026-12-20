@@ -1858,6 +1858,43 @@ async fn debrid_job(id: u64) -> Result<(), String> {
     }
 }
 
+/// Downloads a file from the debrid service's link list. It comes down like any debrid file:
+/// multiple connections, and a fresh link through `link` if the direct one has expired.
+pub fn add_debrid_link(name: &str, url: &str, link: &str, size: u64) -> Result<u64, String> {
+    if url.is_empty() {
+        return Err("That link has no download address".into());
+    }
+    if let Some(existing) = model::with(|st| st.items.iter().find(|i| i.kind == Kind::Http && (i.source == url || (!link.is_empty() && i.debrid_link == link)) && i.status != Status::Error).map(|i| i.id)) {
+        return Ok(existing);
+    }
+    let s = settings::get();
+    let file = model::sanitize(name);
+    let category = sorter::categorize(&s.rules, &file, size, url);
+    let folder = sorter::folder_for(&s, &category).to_string_lossy().to_string();
+    let id = model::with(|st| {
+        st.insert(Item {
+            kind: Kind::Http,
+            name: file.clone(),
+            file_name: file,
+            source: url.to_string(),
+            debrid_link: link.to_string(),
+            save_dir: folder,
+            category,
+            size,
+            status: Status::Queued,
+            ratio_limit: -1.0,
+            seed_time_limit: -1,
+            eta: -1,
+            ..Default::default()
+        })
+    });
+    if let Some(v) = model::with(|st| st.get(id).map(|i| i.view())) {
+        emit("items", vec![v]);
+    }
+    model::mark_dirty();
+    Ok(id)
+}
+
 /// "Download as a normal torrent": a torrent the debrid service failed or blocked is downloaded
 /// by Haul's own torrent engine instead, into the same folder and category.
 pub async fn as_torrent(id: u64) -> Result<u64, String> {

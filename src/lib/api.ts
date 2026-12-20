@@ -57,6 +57,8 @@ export interface Item {
   extracting: [number, number] | null;
   /** Its id in the debrid account. */
   debridId: string;
+  /** The debrid link a debrid download was made from. */
+  debridLink: string;
   /** Debrid torrent kept in the cloud only (nothing downloaded to this PC yet). */
   cloudOnly: boolean;
   /** Last Verify result: '', 'intact', 'damaged', 'readable' (no checksum to compare), 'unchecked'. */
@@ -65,6 +67,18 @@ export interface Item {
   verifiedAt: number;
   /** While Verify runs: [bytes checked, bytes in all]. */
   verifying: [number, number] | null;
+}
+
+/** A file link the debrid service made (Real-Debrid's "My Downloads"). */
+export interface LinkItem {
+  id: string;
+  name: string;
+  size: number;
+  url: string;
+  link: string;
+  host: string;
+  generated: number;
+  category: string;
 }
 
 export interface CloudItem {
@@ -549,6 +563,9 @@ export const api = {
   extractNow: (id: number, password?: string) => call<void>('extract_now', { id, password: password ?? null }),
   extractStop: (id: number) => call<boolean>('extract_stop', { id }),
   debridLibrary: () => call<CloudItem[]>('debrid_library'),
+  debridLinks: () => call<LinkItem[]>('debrid_links'),
+  debridLinksGet: (items: { name: string; url: string; link: string; size: number }[]) => call<number[]>('debrid_links_get', { items }),
+  debridLinkDelete: (id: string) => call<void>('debrid_link_delete', { id }),
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
   setCategory: (id: number, category: string) => call<void>('set_category', { id, category }),
   moveToCategoryFolders: () => call<{ moved: number; inPlace: number; skipped: number; failed: string[] }>('move_to_category_folders'),

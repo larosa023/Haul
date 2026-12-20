@@ -482,6 +482,72 @@ pub struct CloudItem {
     pub category: String,
 }
 
+/// One file link Real-Debrid made for you (its "My Downloads" list): every hoster link and every
+/// file it unlocked from a torrent.
+#[derive(Debug, Clone, Default, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkItem {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    /// The direct download link.
+    pub url: String,
+    /// The link it was made from (renewed through it if the direct one expires).
+    pub link: String,
+    pub host: String,
+    /// Unix time it was made.
+    pub generated: i64,
+    pub category: String,
+}
+
+pub fn links_supported() -> bool {
+    service() == Service::RealDebrid
+}
+
+pub fn parse_rd_link(d: &serde_json::Value) -> LinkItem {
+    LinkItem {
+        id: s_of(&d["id"]),
+        name: s_of(&d["filename"]),
+        size: u_of(&d["filesize"]),
+        url: s_of(&d["download"]),
+        link: s_of(&d["link"]),
+        host: s_of(&d["host"]),
+        generated: iso_time(&d["generated"]),
+        category: String::new(),
+    }
+}
+
+/// The "My Downloads" list (Real-Debrid only), newest first, up to 2,500.
+pub async fn links() -> Result<Vec<LinkItem>, String> {
+    if !links_supported() {
+        return Err(format!("{} doesn't keep a list of the links it made", name()));
+    }
+    let mut out = Vec::new();
+    for page in 1..=5 {
+        let t = rd_request(reqwest::Method::GET, &format!("/downloads?limit=500&page={page}"), None, None, &key()).await?;
+        if t.trim().is_empty() {
+            break;
+        }
+        let list: Vec<serde_json::Value> = serde_json::from_str(&t).map_err(|e| format!("Unexpected answer from Real-Debrid: {e}"))?;
+        let n = list.len();
+        out.extend(list.iter().map(parse_rd_link).filter(|l| !l.url.is_empty()));
+        if n < 500 {
+            break;
+        }
+    }
+    out.sort_by_key(|l| std::cmp::Reverse(l.generated));
+    let rules = crate::settings::with(|s| s.rules.clone());
+    for l in &mut out {
+        l.category = crate::sorter::categorize_name(&rules, &l.name, l.size);
+    }
+    Ok(out)
+}
+
+/// Removes a link from the "My Downloads" list (the file itself isn't touched).
+pub async fn delete_link(id: &str) -> Result<(), String> {
+    rd_request(reqwest::Method::DELETE, &format!("/downloads/delete/{id}"), None, None, &key()).await.map(|_| ())
+}
+
 fn iso_time(v: &serde_json::Value) -> i64 {
     match v {
         serde_json::Value::Number(n) => n.as_i64().unwrap_or(0),
@@ -1155,6 +1221,18 @@ mod tb {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_link_list() {
+        let l = super::parse_rd_link(&serde_json::json!({"id":"Q7","filename":"1962-04-06 - TOS S03 E29 - Four O'Clock.avi","mimeType":"video/x-msvideo","filesize":367001600,"link":"https://real-debrid.com/d/ABC","host":"real-debrid.com","chunks":16,"download":"https://20.download.real-debrid.com/d/ABC/x.avi","generated":"2026-12-18T16:30:44.000Z"}));
+        assert_eq!((l.id.as_str(), l.size), ("Q7", 367001600));
+        assert!(l.url.starts_with("https://20.download") && l.link.ends_with("/d/ABC"));
+        assert!(l.generated > 1_700_000_000);
+        let c = crate::sorter::categorize_name(&crate::settings::default_rules(), &l.name, l.size);
+        assert_eq!(c, "Shows");
+        let m = crate::sorter::categorize_name(&crate::settings::default_rules(), "Godzilla Minus Zero 1080.mkv", 2_000_000_000);
+        assert_eq!(m, "Movies");
+    }
+
     #[test]
     fn reads_cloud_lists() {
         let rd = super::parse_rd_item(&serde_json::json!({"id":"ABC","filename":"Movie.mkv","hash":"aa","bytes":1000,"progress":100,"status":"downloaded","added":"2026-11-30T05:12:03.000Z"}));

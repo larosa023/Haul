@@ -244,6 +244,7 @@ impl Item {
             "note": self.note,
             "fileCount": if self.kind == Kind::Torrent { self.file_prio.len() } else { 1 },
             "debrid": !self.debrid_link.is_empty() || self.kind == Kind::Debrid,
+            "debridLink": self.debrid_link,
             "media": self.media.as_ref().map(|m| m.label()).unwrap_or_default(),
             "safety": self.safety,
             "held": self.held,

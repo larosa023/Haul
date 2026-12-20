@@ -3,7 +3,7 @@
   // without searching for it. Removing a download from Haul leaves it here.
   import { onMount } from 'svelte';
   import Icon from '../lib/components/Icon.svelte';
-  import { api, type CloudItem } from '../lib/api';
+  import { api, type CloudItem, type LinkItem } from '../lib/api';
   import { app, ui, toast, errorText } from '../lib/state.svelte';
   import { bytes, debridName, categoryCounts } from '../lib/format.js';
 
@@ -15,9 +15,66 @@
   let getting = $state(new Set<string>());
   const s = $derived(app.settings!);
   const svc = $derived(debridName(s.debridService));
+  // Torrents in the account, or (Real-Debrid) the file links it made: its "My Downloads".
+  let mode = $state<'torrents' | 'links'>('torrents');
+  const hasLinks = $derived(s.debridService === 'realdebrid');
+  let links = $state<LinkItem[] | null>(null);
+  let linksError = $state('');
+  async function loadLinks() {
+    busy = true;
+    linksError = '';
+    try {
+      links = await api.debridLinks();
+    } catch (e) {
+      linksError = errorText(e);
+    } finally {
+      busy = false;
+    }
+  }
+  function setMode(m: 'torrents' | 'links') {
+    mode = m;
+    cat = '';
+    if (m === 'links' && links === null) void loadLinks();
+  }
+  const linkInHaul = $derived(new Set(Object.values(app.items).flatMap((i) => [i.source, i.debridLink]).filter(Boolean)));
+  const shownLinks = $derived((links ?? []).filter((l) => (!cat || l.category === cat) && (!filter.trim() || l.name.toLowerCase().includes(filter.trim().toLowerCase()))));
+  async function getLink(l: LinkItem) {
+    getting = new Set([...getting, l.id]);
+    try {
+      await api.debridLinksGet([{ name: l.name, url: l.url, link: l.link, size: l.size }]);
+      toast(`Downloading ${l.name}`, 'success');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function getAllShown() {
+    const todo = shownLinks.filter((l) => !linkInHaul.has(l.url) && !linkInHaul.has(l.link) && !getting.has(l.id));
+    if (!todo.length) return;
+    getting = new Set([...getting, ...todo.map((l) => l.id)]);
+    try {
+      await api.debridLinksGet(todo.map((l) => ({ name: l.name, url: l.url, link: l.link, size: l.size })));
+      toast(`Downloading ${todo.length} file${todo.length === 1 ? '' : 's'}`, 'success');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+  async function delLink(l: LinkItem) {
+    if (confirm !== l.id) {
+      confirm = l.id;
+      return;
+    }
+    confirm = null;
+    try {
+      await api.debridLinkDelete(l.id);
+      links = (links ?? []).filter((x) => x.id !== l.id);
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
+
   // Autosort's categories (from each name), as tabs.
   let cat = $state('');
-  const cats = $derived(categoryCounts(list ?? []));
+  const cats = $derived(categoryCounts(mode === 'links' ? (links ?? []) : (list ?? [])));
   const shown = $derived((list ?? []).filter((c) => (!cat || c.category === cat) && (!filter.trim() || c.name.toLowerCase().includes(filter.trim().toLowerCase()))));
   const inHaul = $derived(new Set(Object.values(app.items).map((i) => i.debridId).filter(Boolean)));
   // In Haul but kept in the cloud only: offered as Download to this PC.
@@ -75,11 +132,53 @@
 
 <div class="cloud">
   <div class="bar">
-    <div class="field"><Icon name="search" size={15} /><input class="input" bind:value={filter} placeholder="Filter your {svc} library" spellcheck="false" /></div>
-    <button class="btn ghost" disabled={busy} onclick={load}>{#if busy}<span class="spinner"></span>{:else}<Icon name="refresh" size={14} />{/if}Refresh</button>
+    {#if hasLinks && s.debridEnabled}
+      <div class="seg" role="tablist" aria-label="What to show">
+        <button role="tab" class:on={mode === 'torrents'} onclick={() => setMode('torrents')} title="Torrents in your {svc} account">Torrents</button>
+        <button role="tab" class:on={mode === 'links'} onclick={() => setMode('links')} title="Every file link {svc} made for you (its My Downloads page)">Links</button>
+      </div>
+    {/if}
+    <div class="field"><Icon name="search" size={15} /><input class="input" bind:value={filter} placeholder={mode === 'links' ? `Filter your ${svc} links` : `Filter your ${svc} library`} spellcheck="false" /></div>
+    <button class="btn ghost" disabled={busy} onclick={() => (mode === 'links' ? loadLinks() : load())}>{#if busy}<span class="spinner"></span>{:else}<Icon name="refresh" size={14} />{/if}Refresh</button>
   </div>
   {#if !s.debridEnabled}
     <div class="empty"><Icon name="cloud" size={28} /><p>Connect Real-Debrid, AllDebrid, Premiumize or TorBox in Settings › Debrid to see what's in your account.</p><button class="btn" onclick={() => { ui.view = 'settings'; ui.settingsTab = 'debrid'; }}>Open Debrid settings</button></div>
+  {:else if mode === 'links'}
+    {#if linksError}
+      <div class="empty"><Icon name="alert" size={26} /><p>{linksError}</p><button class="btn" onclick={loadLinks}>Try again</button></div>
+    {:else if links === null}
+      <div class="empty"><span class="spinner"></span><p>Loading your {svc} links…</p></div>
+    {:else if !links.length}
+      <div class="empty"><Icon name="link" size={28} /><p>No links yet. Every file {svc} unlocks for you (from a hoster or a torrent) shows up here.</p></div>
+    {:else}
+      {#if cats.length > 1}
+        <div class="tabs" role="tablist">
+          <button role="tab" class:on={!cat} onclick={() => (cat = '')}>All <span class="n">{links.length}</span></button>
+          {#each cats as k (k.name)}<button role="tab" class:on={cat === k.name} onclick={() => (cat = k.name)}>{k.name} <span class="n">{k.count}</span></button>{/each}
+        </div>
+      {/if}
+      <div class="lhead">
+        <p class="muted small count">{shownLinks.length} of {links.length} links {svc} made for you · the same list as its My Downloads page</p>
+        {#if shownLinks.length > 1}<button class="btn sm" onclick={getAllShown}><Icon name="download" size={13} />Download all {shownLinks.length}</button>{/if}
+      </div>
+      <ul class="rows">
+        {#each shownLinks as l (l.id)}
+          <li>
+            <span class="ic"><Icon name="link" size={14} stroke={2.2} /></span>
+            <span class="name" title={l.name}>{l.name}</span>
+            <span class="meta">{[l.size ? bytes(l.size) : '', l.category, l.generated ? when(l.generated) : ''].filter(Boolean).join(' · ')}</span>
+            <span class="acts">
+              <button class="btn sm ghost danger" title="Remove it from this list (on {svc} too)" onclick={() => delLink(l)}>{confirm === l.id ? 'Remove?' : ''}<Icon name="trash" size={13} /></button>
+              {#if linkInHaul.has(l.url) || linkInHaul.has(l.link) || getting.has(l.id)}
+                <span class="chip">In Haul</span>
+              {:else}
+                <button class="btn sm primary" onclick={() => getLink(l)}><Icon name="download" size={13} />Download</button>
+              {/if}
+            </span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
   {:else if error}
     <div class="empty"><Icon name="alert" size={26} /><p>{error}</p><button class="btn" onclick={load}>Try again</button></div>
   {:else if list === null}
@@ -150,4 +249,8 @@
   .tabs button:hover { color: var(--text); background: var(--surface-hover); }
   .tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   .tabs .n { opacity: 0.7; font-variant-numeric: tabular-nums; margin-left: 2px; }
+  .seg { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+  .seg button { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; font-weight: 500; }
+  .seg button.on { background: var(--surface-strong); color: var(--text); }
+  .lhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 </style>
