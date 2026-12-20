@@ -1745,6 +1745,8 @@ fn start_debrid(id: u64) {
         if let Err(e) = debrid_job(id).await {
             paths::log(format!("real-debrid {id}: {e}"));
             set_error(id, &e);
+            // The last progress line ("downloading") no longer applies.
+            model::with(|st| st.get_mut(id).map(|i| i.note.clear()));
         }
     });
     let tauri::async_runtime::JoinHandle::Tokio(h) = h;
@@ -1842,7 +1844,10 @@ async fn debrid_job(id: u64) -> Result<(), String> {
                 }
                 return finish_debrid(id, &info).await;
             }
-            debrid::Phase::Failed(e) => return Err(e),
+            debrid::Phase::Failed(e) => {
+                model::with(|st| st.get_mut(id).map(|i| i.debrid_failed = true));
+                return Err(e);
+            }
         }
         let wait = if matches!(phase, debrid::Phase::Working) { 4 } else { 2 };
         tokio::time::sleep(Duration::from_secs(wait)).await;
@@ -2124,6 +2129,21 @@ pub fn retry(ids: Vec<u64>) {
                 if i.kind == Kind::Http && !i.debrid_link.is_empty() && i.status == Status::Error {
                     i.debrid_renewed = false;
                     i.source.clear();
+                }
+                // A torrent the debrid service failed: add it to the service again (asking
+                // about the failed one would only fail again). The failed one is removed.
+                if i.kind == Kind::Debrid && i.debrid_failed {
+                    let old = std::mem::take(&mut i.debrid_id);
+                    i.debrid_failed = false;
+                    i.done = 0;
+                    i.status = Status::Metadata;
+                    i.note = format!("{}: adding it again", debrid::name());
+                    if !old.is_empty() {
+                        tauri::async_runtime::spawn(async move { debrid::delete(&old).await });
+                    }
+                    if let Some(h) = rt().debrid_jobs.remove(id) {
+                        h.abort();
+                    }
                 }
                 if i.status == Status::Error {
                     i.status = if i.kind == Kind::Torrent && i.file_prio.is_empty() { Status::Metadata } else { Status::Queued };
@@ -2587,6 +2607,20 @@ mod tests {
     fn torrent_dirs() {
         assert_eq!(torrent_dir("D:/V", "Show: S1", 3), std::path::Path::new("D:/V").join("Show_ S1").to_string_lossy());
         assert_eq!(torrent_dir("D:/V", "x", 1), "D:/V");
+    }
+
+    /// Retry on a torrent the debrid service failed adds it again instead of re-asking about
+    /// the failed one (which would only fail again).
+    #[test]
+    fn retry_readds_a_failed_debrid_torrent() {
+        let id = model::with(|st| {
+            st.insert(Item { kind: Kind::Debrid, name: "Game".into(), source: "magnet:?xt=urn:btih:ab".into(), debrid_id: String::new(), debrid_failed: true, status: Status::Error, error: "failed".into(), note: "Real-Debrid: downloading".into(), ..Default::default() })
+        });
+        retry(vec![id]);
+        let it = model::with(|st| st.get(id).cloned()).unwrap();
+        assert!(it.debrid_id.is_empty() && !it.debrid_failed && it.error.is_empty(), "{it:?}");
+        assert_eq!(it.status, Status::Metadata);
+        model::with(|st| st.items.retain(|i| i.id != id));
     }
 
     /// The whole Real-Debrid torrent flow against a fake Real-Debrid: add the magnet, wait for

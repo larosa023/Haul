@@ -331,8 +331,8 @@ pub fn phase(status: &str) -> Phase {
         "downloaded" => Phase::Ready,
         "magnet_error" => Phase::Failed("Real-Debrid couldn't read this magnet link".into()),
         "virus" => Phase::Failed("Real-Debrid found a virus in this torrent".into()),
-        "dead" => Phase::Failed("This torrent has no seeders on Real-Debrid".into()),
-        "error" => Phase::Failed(format!("{} couldn't download this torrent", name())),
+        "dead" => Phase::Failed("This torrent has no seeders on Real-Debrid. Try a different upload".into()),
+        "error" => Phase::Failed(format!("{} couldn't download this torrent (it didn't say why). Retry adds it again; if it fails again, try a different upload", name())),
         other => Phase::Failed(format!("Real-Debrid status: {other}")),
     }
 }

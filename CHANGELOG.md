@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+- **Retry works on debrid torrents the service failed.** When Real-Debrid (or another service) marks a torrent as failed, Retry now adds it to the service again (and removes the failed copy from your account) instead of asking about the failed one, which only failed again. Your file choices and cloud-only setting are kept.
+- Clearer messages when the service fails a torrent, and a failed one no longer still says "downloading" next to the error.
+
 ## 0.13.1
 
 - **Cloud page: Download to this PC.** A torrent kept in the cloud only showed "In Haul" on the Cloud page with no way to download it from there; it now has a **Download to this PC** button.

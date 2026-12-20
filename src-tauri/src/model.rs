@@ -132,6 +132,9 @@ pub struct Item {
     /// Kept in the debrid cloud only: followed until the service has it, then nothing comes
     /// down to this PC until "Download to this PC". Left in the account when removed.
     pub cloud_only: bool,
+    /// The debrid service itself failed this torrent (error, dead, bad magnet): Retry adds it
+    /// to the service again instead of asking about the failed one.
+    pub debrid_failed: bool,
 
     // Video / music (yt-dlp)
     pub media: Option<crate::media::MediaOptions>,
