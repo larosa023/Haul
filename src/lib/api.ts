@@ -57,6 +57,8 @@ export interface Item {
   extracting: [number, number] | null;
   /** Its id in the debrid account. */
   debridId: string;
+  /** Debrid torrent kept in the cloud only (nothing downloaded to this PC yet). */
+  cloudOnly: boolean;
   /** Last Verify result: '', 'intact', 'damaged', 'readable' (no checksum to compare), 'unchecked'. */
   verifyState: '' | 'intact' | 'damaged' | 'readable' | 'unchecked';
   verifyNote: string;
@@ -181,6 +183,8 @@ export interface Settings {
   debridKey: string;
   debridHosters: boolean;
   debridTorrents: 'off' | 'ask' | 'always';
+  /** New debrid torrents stay in the cloud until "Download to this PC". */
+  debridCloudOnly: boolean;
   mediaDefaults: MediaOptions;
   ytdlpAutoUpdate: boolean;
   hfToken: string;
@@ -478,7 +482,7 @@ export const api = {
   inspect: (url: string, referrer?: string, cookies?: string) => call<ProbeInfo>('inspect_url', { url, referrer, cookies }),
   addHttp: (add: Record<string, unknown>) => call<number>('add_http', { add }),
   addTorrent: (add: { source?: string; bytes?: number[]; direct?: boolean; debrid?: boolean }) => call<{ id: number; existing: boolean }>('add_torrent', { add }),
-  confirmTorrent: (confirm: { id: number; folder: string; priorities: number[]; paused: boolean; sequential: boolean; category: string }) =>
+  confirmTorrent: (confirm: { id: number; folder: string; priorities: number[]; paused: boolean; sequential: boolean; category: string; cloudOnly?: boolean }) =>
     call<void>('confirm_torrent', { confirm }),
   cancelTorrent: (id: number) => call<void>('cancel_torrent', { id }),
   pendingTorrents: () => call<TorrentMeta[]>('pending_torrents'),
@@ -544,6 +548,7 @@ export const api = {
   extractStop: (id: number) => call<boolean>('extract_stop', { id }),
   debridLibrary: () => call<CloudItem[]>('debrid_library'),
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
+  debridDownloadToPc: (id: number) => call<void>('debrid_download_to_pc', { id }),
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
   play: (id: number) => call<string>('play', { id }),
   forceRecheck: (id: number) => call<void>('force_recheck', { id }),

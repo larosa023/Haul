@@ -442,7 +442,7 @@ pub(crate) async fn tick(dt: f64) {
 
     // ---- Real-Debrid torrents (followed until they become direct downloads)
     let jobs: Vec<u64> = model::with(|st| {
-        st.items.iter().filter(|i| i.kind == Kind::Debrid && !i.paused && i.status != Status::Error).map(|i| i.id).collect()
+        st.items.iter().filter(|i| i.kind == Kind::Debrid && !i.paused && i.status != Status::Error && !(i.cloud_only && i.status == Status::Completed)).map(|i| i.id).collect()
     });
     for id in jobs {
         let running = rt().debrid_jobs.get(&id).map(|h| !h.is_finished()).unwrap_or(false);
@@ -1417,6 +1417,8 @@ pub fn add_torrent(a: TorrentAdd) -> Result<AddResult, String> {
             // Real-Debrid reads these when its files come down.
             category: if via_debrid { chosen.as_ref().map(|c| c.0.clone()).unwrap_or_default() } else { String::new() },
             save_dir: if via_debrid { chosen.as_ref().map(|c| c.1.clone()).unwrap_or_default() } else { String::new() },
+            cloud_only: via_debrid && settings::with(|s| s.debrid_cloud_only),
+            debrid_keep: via_debrid && settings::with(|s| s.debrid_cloud_only),
             name,
             source: if is_magnet { src.clone() } else { format!("magnet:?xt=urn:btih:{hash}") },
             info_hash: hash.clone(),
@@ -1547,7 +1549,7 @@ async fn on_meta(id: u64, meta: torrent::Meta) {
         crate::show_main_window();
     } else {
         let prio = vec![2u8; meta.files.len()];
-        let _ = confirm_torrent(TorrentConfirm { id, folder: base, priorities: prio, paused: target.paused, sequential: false, category }).await;
+        let _ = confirm_torrent(TorrentConfirm { id, folder: base, priorities: prio, paused: target.paused, sequential: false, cloud_only: None, category }).await;
     }
 }
 
@@ -1561,6 +1563,9 @@ pub struct TorrentConfirm {
     pub paused: bool,
     pub sequential: bool,
     pub category: String,
+    /// Debrid torrents: keep it in the cloud only (None: as it was added).
+    #[serde(default)]
+    pub cloud_only: Option<bool>,
 }
 
 /// Torrents whose file list is waiting for the user (the UI shows them one at a time).
@@ -1591,6 +1596,11 @@ pub async fn confirm_torrent(c: TorrentConfirm) -> Result<(), String> {
                 }
                 i.paused = c.paused;
                 i.note.clear();
+                if let Some(v) = c.cloud_only {
+                    i.cloud_only = v;
+                    // Removing a cloud-only download from Haul leaves it in the account.
+                    i.debrid_keep = v;
+                }
             }
         });
         return Ok(());
@@ -1704,6 +1714,7 @@ pub async fn force_recheck(id: u64) -> Result<(), String> {
 /// come down like any debrid torrent; removing it from Haul leaves it in the account.
 pub fn add_from_cloud(cloud_id: &str, name: &str, size: u64, hash: &str) -> u64 {
     if let Some(existing) = model::with(|st| st.items.iter().find(|i| i.debrid_id == cloud_id && i.status != Status::Error).map(|i| i.id)) {
+        let _ = download_to_pc(existing);
         return existing;
     }
     let id = model::with(|st| {
@@ -1825,12 +1836,63 @@ async fn debrid_job(id: u64) -> Result<(), String> {
                     debrid::select_files(&rd, &picked).await?;
                 }
             }
-            debrid::Phase::Ready => return finish_debrid(id, &info).await,
+            debrid::Phase::Ready => {
+                if model::with(|st| st.get(id).map(|i| i.cloud_only)).unwrap_or(false) {
+                    return cloud_ready(id);
+                }
+                return finish_debrid(id, &info).await;
+            }
             debrid::Phase::Failed(e) => return Err(e),
         }
         let wait = if matches!(phase, debrid::Phase::Working) { 4 } else { 2 };
         tokio::time::sleep(Duration::from_secs(wait)).await;
     }
+}
+
+/// A cloud-only torrent is ready in the debrid account: it stays there, nothing comes down.
+fn cloud_ready(id: u64) -> Result<(), String> {
+    let name = model::with(|st| {
+        st.get_mut(id).map(|i| {
+            i.done = i.size;
+            i.eta = -1;
+            i.status = Status::Completed;
+            i.note = format!("In your {} cloud: stream it from the Cloud page, or Download to this PC", debrid::name());
+            if i.finished_at == 0 {
+                i.finished_at = chrono::Utc::now().timestamp();
+            }
+            let first = !i.notified;
+            i.notified = true;
+            (i.name.clone(), first)
+        })
+    });
+    model::mark_dirty();
+    if let Some((name, true)) = name {
+        notify::show(id, &format!("Ready in your {} cloud", debrid::name()), &name, true);
+    }
+    Ok(())
+}
+
+/// "Download to this PC": brings a cloud-only debrid download down like any other.
+pub fn download_to_pc(id: u64) -> Result<(), String> {
+    model::with(|st| {
+        let i = st.get_mut(id).ok_or("That download isn't there any more")?;
+        if i.kind != Kind::Debrid || !i.cloud_only {
+            return Ok(false);
+        }
+        i.cloud_only = false;
+        i.paused = false;
+        i.status = Status::Metadata;
+        i.note = format!("{}: getting links", debrid::name());
+        i.finished_at = 0;
+        i.notified = false;
+        Ok(true)
+    })
+    .map(|go| {
+        if go {
+            model::mark_dirty();
+            start_debrid(id);
+        }
+    })
 }
 
 fn human(b: u64) -> String {
@@ -2330,6 +2392,9 @@ pub fn files_of(id: u64) -> Vec<model::TorrentFile> {
 /// The path to open for an item (the file itself, or its folder).
 pub fn item_path(id: u64) -> Option<std::path::PathBuf> {
     let it = model::with(|st| st.get(id).cloned())?;
+    if it.cloud_only {
+        return None; // nothing on this PC yet
+    }
     match it.kind {
         Kind::Http | Kind::Media => {
             let p = it.file_path();
@@ -2538,11 +2603,12 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         let polls = Arc::new(AtomicU32::new(0));
         let selected = Arc::new(Mutex::new(String::new()));
-        let (p2, s2) = (polls.clone(), selected.clone());
+        let unlocks = Arc::new(AtomicU32::new(0));
+        let (p2, s2, u2) = (polls.clone(), selected.clone(), unlocks.clone());
         tokio::spawn(async move {
             loop {
                 let (mut sock, _) = l.accept().await.unwrap();
-                let (polls, selected) = (p2.clone(), s2.clone());
+                let (polls, selected, unlocks) = (p2.clone(), s2.clone(), u2.clone());
                 tokio::spawn(async move {
                     let mut buf = vec![0u8; 16384];
                     let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -2573,6 +2639,7 @@ mod tests {
                             ),
                         )
                     } else if line.starts_with("POST /unrestrict/link") {
+                        unlocks.fetch_add(1, Ordering::SeqCst);
                         let which = if body.contains("AAA") { "e1.mkv" } else { "e2.mkv" };
                         ("200 OK", format!(r#"{{"filename":"{which}","filesize":123,"download":"https://download.example/{which}","host":"real-debrid.com"}}"#))
                     } else {
@@ -2609,9 +2676,28 @@ mod tests {
         assert!(meta.debrid);
         assert_eq!(meta.files.len(), 3);
         let out = dir.join("chosen").to_string_lossy().to_string();
-        confirm_torrent(TorrentConfirm { id, folder: out.clone(), priorities: vec![2, 0, 2], paused: false, sequential: false, category: "Video".into() })
+        // Kept in the cloud only: followed until Real-Debrid has it, then nothing comes down.
+        confirm_torrent(TorrentConfirm { id, folder: out.clone(), priorities: vec![2, 0, 2], paused: false, sequential: false, cloud_only: Some(true), category: "Video".into() })
             .await
             .unwrap();
+        let mut tries = 0;
+        while model::with(|st| st.get(id).map(|i| i.status)) != Some(Status::Completed) {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            tries += 1;
+            assert!(tries < 200, "never ready in the cloud: {:?}", model::with(|st| st.get(id).map(|i| (i.status, i.error.clone(), i.note.clone()))));
+        }
+        let it = model::with(|st| st.get(id).cloned()).unwrap();
+        assert!(it.kind == Kind::Debrid && it.cloud_only && it.debrid_keep && it.done == it.size, "{it:?}");
+        assert_eq!(selected.lock().as_str(), "files=1%2C3");
+        // The tick leaves a finished cloud-only download alone (no polling, no links).
+        tick(1.0).await;
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        assert_eq!(unlocks.load(Ordering::SeqCst), 0, "nothing was fetched");
+        assert!(!dir.join("chosen").exists());
+        assert_eq!(model::with(|st| st.get(id).map(|i| i.status)), Some(Status::Completed));
+
+        // Download to this PC: comes down into the folder chosen when it was added.
+        download_to_pc(id).unwrap();
         // Follow it to the end.
         let mut tries = 0;
         while model::with(|st| st.get(id).map(|i| i.kind)) == Some(Kind::Debrid) {

@@ -17,6 +17,8 @@
   let category = $state(meta.category);
   let paused = $state(false);
   let sequential = $state(false);
+  // Debrid: keep it in the cloud only (starts from Settings › Debrid).
+  let cloudOnly = $state(!!app.settings?.debridCloudOnly);
   let filter = $state('');
   let busy = $state(false);
   let folderEdited = false;
@@ -52,7 +54,7 @@
   async function add() {
     busy = true;
     try {
-      await api.confirmTorrent({ id: meta.id, folder, priorities: $state.snapshot(prio), paused, sequential, category });
+      await api.confirmTorrent({ id: meta.id, folder, priorities: $state.snapshot(prio), paused, sequential, category, ...(meta.debrid ? { cloudOnly } : {}) });
       ui.dialog = null;
       selectOnly(meta.id);
     } catch (e) {
@@ -93,7 +95,12 @@
       </label>
     </div>
     {#if meta.debrid}
-      <p class="muted rdnote">{dname} downloads the files you pick, then Haul fetches them at full speed into this folder.</p>
+      <div class="flags">
+        <label class="flag" title="Nothing is downloaded to this PC. Stream it from the Cloud page, or right-click it › Download to this PC whenever you want it."><Switch bind:checked={cloudOnly} label="Keep in cloud only" /> Keep in cloud only</label>
+      </div>
+      <p class="muted rdnote">{cloudOnly
+        ? `${dname} downloads the files you pick and keeps them in your account. Nothing comes to this PC until you choose Download to this PC; it then goes into this folder.`
+        : `${dname} downloads the files you pick, then Haul fetches them at full speed into this folder.`}</p>
     {:else}
       <div class="flags">
         <label class="flag"><Switch bind:checked={sequential} label="Download in order" /> Download in order</label>
@@ -102,7 +109,7 @@
     {/if}
   </div>
 
-  <SpaceNote dir={folder} size={selectedSize} name={meta.files.length === 1 ? meta.files[0][0] : ''} />
+  {#if !(meta.debrid && cloudOnly)}<SpaceNote dir={folder} size={selectedSize} name={meta.files.length === 1 ? meta.files[0][0] : ''} />{/if}
   <div class="fbar">
     <strong>{selectedCount} of {meta.files.length} files · {bytes(selectedSize)}</strong>
     <span class="grow"></span>
@@ -131,7 +138,7 @@
     <span class="muted hash mono" title="Info hash">{meta.hash}</span>
     <span class="grow"></span>
     <button class="btn" onclick={cancel}>Cancel</button>
-    <button class="btn primary" disabled={busy || !selectedCount} onclick={add}>{#if busy}<span class="spinner"></span>{/if}{meta.debrid ? `Send to ${dname}` : 'Add torrent'}</button>
+    <button class="btn primary" disabled={busy || !selectedCount} onclick={add}>{#if busy}<span class="spinner"></span>{/if}{meta.debrid ? (cloudOnly ? `Send to ${dname} cloud` : `Send to ${dname}`) : 'Add torrent'}</button>
   {/snippet}
 </Modal>
 

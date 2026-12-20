@@ -398,6 +398,7 @@ pub fn run() {
             commands::play,
             commands::force_recheck,
             commands::verify_item,
+            commands::debrid_download_to_pc,
             commands::verify_cancel,
             commands::extract_now,
             commands::extract_stop,

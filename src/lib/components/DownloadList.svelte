@@ -59,7 +59,8 @@
   }
 
   function dbl(it: Item) {
-    if (it.status === 'completed' || it.status === 'seeding') void api.open(it.id);
+    if (it.cloudOnly) ui.view = 'cloud';
+    else if (it.status === 'completed' || it.status === 'seeding') void api.open(it.id);
     else ui.details = true;
   }
 

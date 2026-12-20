@@ -236,7 +236,7 @@
             <span class="k">Link</span><span class="v copyable"><span class="url" title={it.source}>{it.source}</span><button class="icon-btn small" title="Copy link" onclick={() => copy(it.source)}><Icon name="copy" size={13} /></button></span>
             <span class="k">Format</span><span class="v">{it.media || '—'} · downloaded with yt-dlp{it.size ? '' : ' (size known once it starts)'}</span>
           {:else if it.kind === 'debrid'}
-            <span class="k">{dname}</span><span class="v">{it.note || `Waiting for ${dname}`}. When it’s done, the files download here at full speed.</span>
+            <span class="k">{dname}</span><span class="v">{it.note || `Waiting for ${dname}`}.{it.cloudOnly ? ' Kept in the cloud only: nothing is downloaded to this PC until you choose Download to this PC.' : ' When it’s done, the files download here at full speed.'}</span>
           {:else}
             <span class="k">Link</span><span class="v copyable"><span class="url" title={it.source}>{it.source}</span><button class="icon-btn small" title="Copy link" onclick={() => copy(it.source)}><Icon name="copy" size={13} /></button></span>
             {#if it.debrid}<span class="k">Through</span><span class="v">{dname} (the link is renewed automatically if it expires)</span>{/if}

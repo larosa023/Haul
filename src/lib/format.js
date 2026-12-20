@@ -69,7 +69,7 @@ export function statusLabel(item) {
     case 'downloading': return 'Downloading';
     case 'seeding': return 'Seeding';
     case 'paused': return 'Paused';
-    case 'completed': return 'Completed';
+    case 'completed': return item.cloudOnly ? 'In cloud' : 'Completed';
     case 'error': return 'Error';
     default: return item.status;
   }

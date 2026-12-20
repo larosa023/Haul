@@ -63,7 +63,11 @@
 {#if pos}
   <div class="scrim" role="presentation" onmousedown={() => (pos = null)} oncontextmenu={(e) => { e.preventDefault(); pos = null; }}></div>
   <div class="menu" role="menu" tabindex="-1" bind:this={el} style="left: {pos.x}px; top: {pos.y}px" onkeydown={key}>
-    {#if one}
+    {#if one && one.cloudOnly}
+      <button role="menuitem" disabled={one.status === 'error'} title="Download it from your debrid cloud into the folder you chose" onclick={() => act(() => api.debridDownloadToPc(one.id))}><Icon name="download" size={15} />Download to this PC</button>
+      <button role="menuitem" onclick={() => act(async () => { ui.view = 'cloud'; })}><Icon name="cloud" size={15} />Show in Cloud (stream)</button>
+      <hr />
+    {:else if one}
       <button role="menuitem" disabled={!(one.status === 'completed' || one.status === 'seeding')} onclick={() => act(() => api.open(one.id))}><Icon name="open" size={15} />Open</button>
       {#if !one.held && one.status !== 'error' && one.status !== 'metadata' && (one.kind === 'torrent' || (one.kind === 'http' && /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(one.fileName || one.name)))}
         <button role="menuitem" onclick={() => act(() => play(one.id))}><Icon name="play" size={15} />{one.status === 'completed' || one.status === 'seeding' ? 'Play' : 'Play while downloading'}</button>

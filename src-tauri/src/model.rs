@@ -129,6 +129,9 @@ pub struct Item {
     pub debrid_renewed: bool,
     /// Pulled from the debrid cloud library: removing it from Haul leaves it in the account.
     pub debrid_keep: bool,
+    /// Kept in the debrid cloud only: followed until the service has it, then nothing comes
+    /// down to this PC until "Download to this PC". Left in the account when removed.
+    pub cloud_only: bool,
 
     // Video / music (yt-dlp)
     pub media: Option<crate::media::MediaOptions>,
@@ -243,6 +246,7 @@ impl Item {
             "held": self.held,
             "scanning": self.scan_progress(),
             "debridId": self.debrid_id,
+            "cloudOnly": self.cloud_only,
             "verifyState": self.verify_state,
             "verifyNote": self.verify_note,
             "verifiedAt": self.verified_at,

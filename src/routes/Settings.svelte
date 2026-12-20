@@ -767,6 +767,9 @@
                 {/each}
               </div>
             </SettingRow>
+            <SettingRow title="Keep torrents in the cloud only" description="New {svc.name} torrents stay in your {svc.name} account instead of downloading to this PC. Stream them from the Cloud page, or right-click › Download to this PC when you want them. You can change it for each torrent when you add it.">
+              <Switch checked={!!s.debridCloudOnly} label="Keep torrents in the cloud only" onchange={(v) => set('debridCloudOnly', v)} />
+            </SettingRow>
           </div>
           <p class="faint small">“Ask each time” adds a {svc.name} switch to the New download window, and magnet links you click open it.{svcTab !== 'realdebrid' ? ` ${svc.name} fetches the whole torrent; choosing files before it starts is a Real-Debrid feature.` : ''}</p>
         {:else if s.debridKeys?.[svcTab]}

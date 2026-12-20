@@ -1,7 +1,7 @@
 {
   "name": "haul",
   "private": true,
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "A clean download manager and torrent client for Windows.",
   "type": "module",
   "scripts": {

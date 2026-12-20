@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- **Keep in cloud only** for debrid torrents (Real-Debrid, AllDebrid, Premiumize, TorBox). Switch on **Keep in cloud only** when you add a torrent, or make it the default in **Settings → Debrid**. The service downloads it into your account and Haul follows it until it's ready, but nothing comes down to this PC. The list shows it as **In cloud**.
+  - Stream it from the **Cloud** page, or right-click it → **Download to this PC** whenever you want it: it comes down at full speed into the folder you picked when you added it.
+  - Removing it from Haul leaves it in your account. Downloading something from the Cloud page that's already in the list as cloud-only brings that one down instead of adding it twice.
+
 ## 0.11.1
 
 - **Haul on Isle.** When Isle (the Dynamic Island for Windows) is running, what Haul is downloading shows on the island live: progress, speed and time left, with **Pause** and **Resume** (one download, or all of them at once). Finished downloads pop up there with **Open** and **Show in folder**, and Haul's other alerts (held for review, not enough space) show there too, instead of Windows notifications. Turn it off in **Settings → General → Show downloads on Isle**. Nothing leaves your PC: Haul only talks to Isle on 127.0.0.1.

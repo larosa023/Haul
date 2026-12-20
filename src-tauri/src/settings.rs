@@ -185,6 +185,9 @@ pub struct Settings {
     pub debrid_hosters: bool,
     /// Torrents through Real-Debrid: "off" | "ask" | "always".
     pub debrid_torrents: String,
+    /// New debrid torrents stay in the debrid cloud (nothing downloaded to this PC) until
+    /// "Download to this PC". The add dialog can change it for each torrent.
+    pub debrid_cloud_only: bool,
 
     // Browser
     pub bridge_enabled: bool,
@@ -296,6 +299,7 @@ impl Default for Settings {
             debrid_keys: Default::default(),
             debrid_hosters: true,
             debrid_torrents: "ask".into(),
+            debrid_cloud_only: false,
             bridge_enabled: true,
             bridge_port: crate::bridge::DEFAULT_PORT,
             theme: "dark".into(),
