@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api, canExtract } from '../api';
-  import { ui, selection, selectedItems, refreshOrder, toast, errorText, play, extractNow } from '../state.svelte';
+  import { ui, selection, selectedItems, refreshOrder, toast, errorText, play, extractNow, selectOnly } from '../state.svelte';
 
   let pos: { x: number; y: number } | null = $state(null);
   let el: HTMLDivElement | undefined = $state();
@@ -63,6 +63,10 @@
 {#if pos}
   <div class="scrim" role="presentation" onmousedown={() => (pos = null)} oncontextmenu={(e) => { e.preventDefault(); pos = null; }}></div>
   <div class="menu" role="menu" tabindex="-1" bind:this={el} style="left: {pos.x}px; top: {pos.y}px" onkeydown={key}>
+    {#if one && one.kind === 'debrid' && one.status === 'error'}
+      <button role="menuitem" title="Download it with Haul's own torrent engine instead of the debrid service" onclick={() => act(async () => { const nid = await api.debridAsTorrent(one.id); selectOnly(nid); })}><Icon name="magnet" size={15} />Download as a normal torrent</button>
+      <hr />
+    {/if}
     {#if one && one.cloudOnly}
       <button role="menuitem" disabled={one.status === 'error'} title="Download it from your debrid cloud into the folder you chose" onclick={() => act(() => api.debridDownloadToPc(one.id))}><Icon name="download" size={15} />Download to this PC</button>
       <button role="menuitem" onclick={() => act(async () => { ui.view = 'cloud'; })}><Icon name="cloud" size={15} />Show in Cloud (stream)</button>

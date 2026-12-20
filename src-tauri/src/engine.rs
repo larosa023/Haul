@@ -1786,7 +1786,11 @@ async fn debrid_job(id: u64) -> Result<(), String> {
                 tokio::time::sleep(Duration::from_secs(10)).await;
                 continue;
             }
-            Err(e) => return Err(e),
+            Err(e) => {
+                // Gone from the account (or otherwise unusable): Retry adds it again.
+                model::with(|st| st.get_mut(id).map(|i| i.debrid_failed = true));
+                return Err(e);
+            }
         };
         let phase = debrid::phase_of(&info);
         model::with(|st| {
@@ -1852,6 +1856,30 @@ async fn debrid_job(id: u64) -> Result<(), String> {
         let wait = if matches!(phase, debrid::Phase::Working) { 4 } else { 2 };
         tokio::time::sleep(Duration::from_secs(wait)).await;
     }
+}
+
+/// "Download as a normal torrent": a torrent the debrid service failed or blocked is downloaded
+/// by Haul's own torrent engine instead, into the same folder and category.
+pub async fn as_torrent(id: u64) -> Result<u64, String> {
+    let it = model::with(|st| st.get(id).cloned()).ok_or("That download isn't there any more")?;
+    if it.kind != Kind::Debrid {
+        return Err("Only debrid torrents can be switched".into());
+    }
+    let file = torrent::torrent_file_path(&it.info_hash);
+    let bytes = std::fs::read(&file).ok().filter(|b| !b.is_empty()).unwrap_or_else(|| it.source.clone().into_bytes());
+    if bytes.is_empty() {
+        return Err("Haul doesn't have this torrent's magnet or file any more".into());
+    }
+    remove(vec![id], false).await;
+    let r = add_torrent(TorrentAdd {
+        source: if bytes.starts_with(b"magnet:") { String::from_utf8_lossy(&bytes).to_string() } else { String::new() },
+        bytes: (!bytes.starts_with(b"magnet:")).then_some(bytes),
+        debrid: Some(false),
+        category: it.category.clone(),
+        folder: it.save_dir.clone(),
+        ..Default::default()
+    })?;
+    Ok(r.id)
 }
 
 /// A cloud-only torrent is ready in the debrid account: it stays there, nothing comes down.
@@ -2621,6 +2649,28 @@ mod tests {
         assert!(it.debrid_id.is_empty() && !it.debrid_failed && it.error.is_empty(), "{it:?}");
         assert_eq!(it.status, Status::Metadata);
         model::with(|st| st.items.retain(|i| i.id != id));
+    }
+
+    /// A torrent the debrid service blocked can be downloaded as a normal torrent instead,
+    /// keeping its category and folder.
+    #[tokio::test]
+    async fn blocked_debrid_torrent_as_normal_torrent() {
+        let magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Some+Game";
+        let id = model::with(|st| {
+            st.insert(Item { kind: Kind::Debrid, name: "Some Game".into(), source: magnet.into(), info_hash: "0123456789abcdef0123456789abcdef01234567".into(), category: "Games".into(), save_dir: "D:/Games".into(), debrid_keep: true, status: Status::Error, ..Default::default() })
+        });
+        let nid = as_torrent(id).await.unwrap();
+        let it = model::with(|st| st.get(nid).cloned()).unwrap();
+        assert_eq!(it.kind, Kind::Torrent);
+        assert_eq!(it.info_hash, "0123456789abcdef0123456789abcdef01234567");
+        // Category and folder are applied once the torrent's file list arrives.
+        let t = rt().targets.get(&nid).cloned().expect("a target");
+        assert_eq!((t.category.as_str(), t.folder.as_str()), ("Games", "D:/Games"));
+        rt().targets.remove(&nid);
+        assert!(model::with(|st| st.get(id).is_none()), "the debrid item is gone");
+        model::with(|st| st.items.retain(|i| i.id != nid));
+        rt().awaiting.remove(&nid);
+        rt().pending.retain(|p| p.id != nid);
     }
 
     /// The whole Real-Debrid torrent flow against a fake Real-Debrid: add the magnet, wait for

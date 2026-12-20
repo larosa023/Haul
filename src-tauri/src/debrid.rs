@@ -157,13 +157,14 @@ struct ApiError {
 /// Real-Debrid's error codes, in plain words.
 fn explain(code: i64, raw: &str) -> String {
     match code {
+        7 => "Real-Debrid doesn't have it any more: it was removed from your account (its copyright filter often removes games and films). Retry adds it again, or right-click › Download as a normal torrent".into(),
         8 | 9 => "Real-Debrid didn't accept the API key (check it in Settings → Debrid)".into(),
         16 => "Real-Debrid doesn't support this hoster".into(),
         19 | 21 | 24 => "The file isn't available on the hoster any more".into(),
         20 => "Real-Debrid premium is needed for this".into(),
         23 => "Real-Debrid's traffic limit for this hoster is used up for today".into(),
         34 => "Real-Debrid is busy (too many requests); trying again shortly".into(),
-        35 => "Real-Debrid blocked this file (infringing)".into(),
+        35 => "Real-Debrid blocks this torrent (its copyright filter, since May 2026). Try a different upload, or right-click › Download as a normal torrent".into(),
         _ if raw.is_empty() => format!("Real-Debrid error {code}"),
         _ => format!("Real-Debrid: {}", raw.replace('_', " ")),
     }
@@ -332,7 +333,7 @@ pub fn phase(status: &str) -> Phase {
         "magnet_error" => Phase::Failed("Real-Debrid couldn't read this magnet link".into()),
         "virus" => Phase::Failed("Real-Debrid found a virus in this torrent".into()),
         "dead" => Phase::Failed("This torrent has no seeders on Real-Debrid. Try a different upload".into()),
-        "error" => Phase::Failed(format!("{} couldn't download this torrent (it didn't say why). Retry adds it again; if it fails again, try a different upload", name())),
+        "error" => Phase::Failed(format!("{} failed this torrent without saying why. Real-Debrid's copyright filter often does this to games and films. Retry adds it again, or right-click › Download as a normal torrent", name())),
         other => Phase::Failed(format!("Real-Debrid status: {other}")),
     }
 }

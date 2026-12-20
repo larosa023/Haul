@@ -400,6 +400,7 @@ pub fn run() {
             commands::force_recheck,
             commands::verify_item,
             commands::debrid_download_to_pc,
+            commands::debrid_as_torrent,
             commands::set_category,
             commands::move_to_category_folders,
             commands::verify_cancel,

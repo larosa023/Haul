@@ -552,6 +552,7 @@ export const api = {
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
   setCategory: (id: number, category: string) => call<void>('set_category', { id, category }),
   moveToCategoryFolders: () => call<{ moved: number; inPlace: number; skipped: number; failed: string[] }>('move_to_category_folders'),
+  debridAsTorrent: (id: number) => call<number>('debrid_as_torrent', { id }),
   debridDownloadToPc: (id: number) => call<void>('debrid_download_to_pc', { id }),
   debridLibraryDelete: (id: string) => call<void>('debrid_library_delete', { id }),
   play: (id: number) => call<string>('play', { id }),

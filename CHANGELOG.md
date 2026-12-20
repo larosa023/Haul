@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.3
+
+- **Download as a normal torrent.** When Real-Debrid (or another service) fails, blocks or removes a torrent, right-click it → **Download as a normal torrent**: Haul's own torrent engine downloads it instead, into the same category and folder.
+- **Plain explanations when Real-Debrid won't take a torrent.** Since May 2026 Real-Debrid's copyright filter blocks or quietly removes many games and films; Haul now says so (blocked, failed, or no longer in your account) instead of a vague error, and points to Retry, a different upload, or downloading it as a normal torrent.
+- A torrent that disappeared from your Real-Debrid account can be retried too: Retry adds it again.
+
 ## 0.13.2
 
 - **Retry works on debrid torrents the service failed.** When Real-Debrid (or another service) marks a torrent as failed, Retry now adds it to the service again (and removes the failed copy from your account) instead of asking about the failed one, which only failed again. Your file choices and cloud-only setting are kept.

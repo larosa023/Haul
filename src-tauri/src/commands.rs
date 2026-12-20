@@ -254,6 +254,12 @@ pub async fn move_to_category_folders() -> crate::autosort::MoveReport {
     tauri::async_runtime::spawn_blocking(crate::autosort::move_to_folders).await.unwrap_or_default()
 }
 
+/// Downloads a debrid torrent with Haul's own torrent engine instead.
+#[tauri::command]
+pub async fn debrid_as_torrent(id: u64) -> R<u64> {
+    engine::as_torrent(id).await
+}
+
 /// Downloads a cloud-only debrid download to this PC.
 #[tauri::command]
 pub fn debrid_download_to_pc(id: u64) -> R<()> {
