@@ -20,6 +20,18 @@
   const cats = $derived(categoryCounts(list ?? []));
   const shown = $derived((list ?? []).filter((c) => (!cat || c.category === cat) && (!filter.trim() || c.name.toLowerCase().includes(filter.trim().toLowerCase()))));
   const inHaul = $derived(new Set(Object.values(app.items).map((i) => i.debridId).filter(Boolean)));
+  // In Haul but kept in the cloud only: offered as Download to this PC.
+  const cloudOnly = $derived(new Map(Object.values(app.items).filter((i) => i.cloudOnly && i.debridId).map((i) => [i.debridId, i.id])));
+  async function toPc(c: CloudItem) {
+    const id = cloudOnly.get(c.id);
+    if (id == null) return;
+    try {
+      await api.debridDownloadToPc(id);
+      toast(c.status === 'ready' ? `Downloading ${c.name}` : `${c.name} downloads to this PC as soon as ${svc} has it`, 'success');
+    } catch (e) {
+      toast(errorText(e), 'error');
+    }
+  }
 
   async function load() {
     busy = true;
@@ -94,7 +106,9 @@
           </span>
           <span class="acts">
             <button class="btn sm ghost danger" title="Delete it from your {svc} account" onclick={() => del(c)}>{confirm === c.id ? 'Delete?' : ''}<Icon name="trash" size={13} /></button>
-            {#if inHaul.has(c.id) || getting.has(c.id)}
+            {#if cloudOnly.has(c.id)}
+              <button class="btn sm primary" disabled={c.status === 'error'} title="It's in Haul as cloud-only: bring it to this PC" onclick={() => toPc(c)}><Icon name="download" size={13} />Download to this PC</button>
+            {:else if inHaul.has(c.id) || getting.has(c.id)}
               <span class="chip">In Haul</span>
             {:else}
               <button class="btn sm primary" disabled={c.status === 'error'} onclick={() => get(c)}><Icon name="download" size={13} />Download</button>

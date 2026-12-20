@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1
+
+- **Cloud page: Download to this PC.** A torrent kept in the cloud only showed "In Haul" on the Cloud page with no way to download it from there; it now has a **Download to this PC** button.
+- **Debrid torrents get their own card in the details panel** instead of an empty speed graph: the service's progress, its status (with seeders), and what happens next. A torrent that stays at 0% usually has no seeders on the service's side.
+- The speed card in the details panel is a tidier fixed width, so it fits better beside the details.
+
 ## 0.13.0
 
 - **Autosort into Movies, Shows and Games.** Every new download is sorted automatically:

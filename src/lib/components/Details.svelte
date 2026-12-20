@@ -40,7 +40,9 @@
   });
 
   // Live view: speed graph for anything downloading, and the parts map for direct downloads.
-  const live = $derived(!!it && ui.detailsTab === 'general' && (it.status === 'downloading' || !!history.items[it.id]?.length));
+  // Debrid torrents aren't coming to this PC yet: their card shows the service's progress instead.
+  const rdLive = $derived(!!it && ui.detailsTab === 'general' && it.kind === 'debrid' && it.status !== 'error');
+  const live = $derived(!!it && ui.detailsTab === 'general' && it.kind !== 'debrid' && (it.status === 'downloading' || !!history.items[it.id]?.length));
   const hist = $derived(it ? (history.items[it.id] ?? []) : []);
   const peak = $derived(hist.length ? Math.max(...hist) : 0);
   const avg = $derived(hist.length ? hist.reduce((a, b) => a + b, 0) / hist.length : 0);
@@ -191,7 +193,7 @@
 
     <div class="body">
       {#if it && ui.detailsTab === 'general'}
-        <div class="gen" class:live>
+        <div class="gen" class:live={live || rdLive}>
         <div class="col">
         {#if it.safety}
           <div class="safe"><Safety report={it.safety} item={it} open={it.held || it.safety.grade >= 'C' || it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
@@ -273,7 +275,23 @@
           {#if it.finishedAt}<span class="k">Finished</span><span class="v">{date(it.finishedAt)}</span>{/if}
         </div>
         </div>
-        {#if live && it}
+        {#if rdLive && it}
+          {@const pct = it.size ? Math.min(100, (it.done / it.size) * 100) : 0}
+          <div class="livecard rd">
+            <div class="lhead">
+              <span class="big">{it.status === 'completed' ? 'Ready' : `${pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%`}</span>
+              <span class="muted lsub">{eta(it.eta) ? `${eta(it.eta)} left` : ''}</span>
+            </div>
+            <div class="xbar rdbar"><span style="width: {it.status === 'completed' ? 100 : pct}%"></span></div>
+            <p class="rdtxt">{it.note || `Waiting for ${dname}`}</p>
+            <p class="faint rdhint">
+              {#if it.status === 'completed' && it.cloudOnly}In your {dname} cloud. Right-click › Download to this PC whenever you want it.
+              {:else if it.cloudOnly}{dname} is downloading it into your account. Nothing comes to this PC.
+              {:else}{dname} downloads it on its servers first; Haul starts bringing it to this PC as soon as it's ready.{/if}
+              {#if it.status !== 'completed' && pct === 0 && !/seeders/.test(it.note)} If it stays at 0% for a long time, the torrent may have no seeders.{/if}
+            </p>
+          </div>
+        {:else if live && it}
           <div class="livecard">
             <div class="lhead">
               <span class="big">{speed(it.speedDown) || '—'}</span>
@@ -412,7 +430,11 @@
   .tabs .icon-btn { width: 28px; height: 28px; }
   .grow { flex: 1; }
   .body { flex: 1; overflow: auto; padding: 12px 16px; user-select: text; }
-  .gen.live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); gap: 18px; align-items: start; }
+  .livecard.rd { gap: 10px; }
+  .rdbar { height: 6px; }
+  .rdtxt { margin: 0; font-size: 12.5px; }
+  .rdhint { margin: 0; font-size: 11.5px; line-height: 1.45; }
+  .gen.live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 18px; align-items: start; }
   .livecard { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--bg)), var(--bg)); user-select: none; }
   .lhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .big { font: 600 24px var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
