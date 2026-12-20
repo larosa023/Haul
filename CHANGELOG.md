@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- **Pick the folder when you Download to this PC.** Download to this PC (right-click, the details panel, or the Cloud page) now asks where to save it first, with Browse and the free space on that drive. It starts at the folder chosen when it was added. Select several cloud-only downloads to bring them all down at once: they go to their own folders unless you pick one for all of them.
+
 ## 0.14.0
 
 - **Links on the Cloud page** (Real-Debrid). Next to **Torrents**, a new **Links** view shows every file link Real-Debrid made for you, the same list as its **My Downloads** page: hoster files and each file it unlocked from a torrent, even when that torrent is gone from your account.

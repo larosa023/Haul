@@ -1944,10 +1944,18 @@ fn cloud_ready(id: u64) -> Result<(), String> {
 
 /// "Download to this PC": brings a cloud-only debrid download down like any other.
 pub fn download_to_pc(id: u64) -> Result<(), String> {
+    download_to_pc_in(id, None)
+}
+
+/// "Download to this PC" into a folder picked then (None: the one chosen when it was added).
+pub fn download_to_pc_in(id: u64, folder: Option<&str>) -> Result<(), String> {
     model::with(|st| {
         let i = st.get_mut(id).ok_or("That download isn't there any more")?;
         if i.kind != Kind::Debrid || !i.cloud_only {
             return Ok(false);
+        }
+        if let Some(f) = folder.map(str::trim).filter(|f| !f.is_empty()) {
+            i.save_dir = paths::expand_env(f);
         }
         i.cloud_only = false;
         i.paused = false;
@@ -2817,8 +2825,9 @@ mod tests {
         assert!(!dir.join("chosen").exists());
         assert_eq!(model::with(|st| st.get(id).map(|i| i.status)), Some(Status::Completed));
 
-        // Download to this PC: comes down into the folder chosen when it was added.
-        download_to_pc(id).unwrap();
+        // Download to this PC, into a folder picked then (not the one chosen when it was added).
+        let out = dir.join("picked later").to_string_lossy().to_string();
+        download_to_pc_in(id, Some(&out)).unwrap();
         // Follow it to the end.
         let mut tries = 0;
         while model::with(|st| st.get(id).map(|i| i.kind)) == Some(Kind::Debrid) {

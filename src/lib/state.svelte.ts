@@ -15,6 +15,7 @@ type Dialog =
   | { kind: 'hf'; input?: string }
   | { kind: 'review'; id: number }
   | { kind: 'password'; id: number; wrong: boolean; name: string }
+  | { kind: 'topc'; ids: number[] }
   | null;
 
 export const app = $state({

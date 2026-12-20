@@ -67,8 +67,12 @@
       <button role="menuitem" title="Download it with Haul's own torrent engine instead of the debrid service" onclick={() => act(async () => { const nid = await api.debridAsTorrent(one.id); selectOnly(nid); })}><Icon name="magnet" size={15} />Download as a normal torrent</button>
       <hr />
     {/if}
+    {#if sel.length > 1 && sel.every((i) => i.cloudOnly)}
+      <button role="menuitem" onclick={() => act(async () => { ui.dialog = { kind: 'topc', ids: sel.map((i) => i.id) }; })}><Icon name="download" size={15} />Download {sel.length} to this PC…</button>
+      <hr />
+    {/if}
     {#if one && one.cloudOnly}
-      <button role="menuitem" disabled={one.status === 'error'} title="Download it from your debrid cloud into the folder you chose" onclick={() => act(() => api.debridDownloadToPc(one.id))}><Icon name="download" size={15} />Download to this PC</button>
+      <button role="menuitem" disabled={one.status === 'error'} title="Download it from your debrid cloud into the folder you chose" onclick={() => act(async () => { ui.dialog = { kind: 'topc', ids: [one.id] }; })}><Icon name="download" size={15} />Download to this PC…</button>
       <button role="menuitem" onclick={() => act(async () => { ui.view = 'cloud'; })}><Icon name="cloud" size={15} />Show in Cloud (stream)</button>
       <hr />
     {:else if one}

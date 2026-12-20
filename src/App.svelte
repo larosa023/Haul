@@ -18,6 +18,7 @@
   import HfDialog from './lib/components/HfDialog.svelte';
   import ReviewDialog from './lib/components/ReviewDialog.svelte';
   import PasswordDialog from './lib/components/PasswordDialog.svelte';
+  import ToPcDialog from './lib/components/ToPcDialog.svelte';
   import Banners from './lib/components/Banners.svelte';
   import Toasts from './lib/components/Toasts.svelte';
   import ContextMenu from './lib/components/ContextMenu.svelte';
@@ -233,6 +234,7 @@
   {#if ui.dialog?.kind === 'grab'}<GrabDialog url={ui.dialog.url} />{/if}
   {#if ui.dialog?.kind === 'import'}<ImportDialog app={ui.dialog.app} />{/if}
   {#if ui.dialog?.kind === 'hf'}<HfDialog input={ui.dialog.input} />{/if}
+  {#if ui.dialog?.kind === 'topc'}<ToPcDialog ids={ui.dialog.ids} />{/if}
   {#if ui.dialog?.kind === 'password'}{#key ui.dialog.id}<PasswordDialog id={ui.dialog.id} wrong={ui.dialog.wrong} name={ui.dialog.name} />{/key}{/if}
   {#if ui.dialog?.kind === 'review'}{#key ui.dialog.id}<ReviewDialog id={ui.dialog.id} />{/key}{/if}
   <ContextMenu />

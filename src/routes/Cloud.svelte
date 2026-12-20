@@ -82,12 +82,7 @@
   async function toPc(c: CloudItem) {
     const id = cloudOnly.get(c.id);
     if (id == null) return;
-    try {
-      await api.debridDownloadToPc(id);
-      toast(c.status === 'ready' ? `Downloading ${c.name}` : `${c.name} downloads to this PC as soon as ${svc} has it`, 'success');
-    } catch (e) {
-      toast(errorText(e), 'error');
-    }
+    ui.dialog = { kind: 'topc', ids: [id] };
   }
 
   async function load() {
@@ -206,7 +201,7 @@
           <span class="acts">
             <button class="btn sm ghost danger" title="Delete it from your {svc} account" onclick={() => del(c)}>{confirm === c.id ? 'Delete?' : ''}<Icon name="trash" size={13} /></button>
             {#if cloudOnly.has(c.id)}
-              <button class="btn sm primary" disabled={c.status === 'error'} title="It's in Haul as cloud-only: bring it to this PC" onclick={() => toPc(c)}><Icon name="download" size={13} />Download to this PC</button>
+              <button class="btn sm primary" disabled={c.status === 'error'} title="It's in Haul as cloud-only: bring it to this PC" onclick={() => toPc(c)}><Icon name="download" size={13} />Download to this PC…</button>
             {:else if inHaul.has(c.id) || getting.has(c.id)}
               <span class="chip">In Haul</span>
             {:else}

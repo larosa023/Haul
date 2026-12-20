@@ -293,8 +293,8 @@ pub async fn debrid_as_torrent(id: u64) -> R<u64> {
 
 /// Downloads a cloud-only debrid download to this PC.
 #[tauri::command]
-pub fn debrid_download_to_pc(id: u64) -> R<()> {
-    engine::download_to_pc(id)
+pub fn debrid_download_to_pc(id: u64, folder: Option<String>) -> R<()> {
+    engine::download_to_pc_in(id, folder.as_deref())
 }
 
 /// Removes a torrent from the debrid account.

@@ -223,7 +223,7 @@
         <div class="grid">
           <span class="k">Status</span><span class="v">{statusLabel(it)}{it.note && it.kind !== 'debrid' ? ` · ${it.note}` : ''}</span>
           {#if it.error}<span class="k">Problem</span><span class="v err">{it.error}</span>{/if}
-          <span class="k">Saved to</span>
+          <span class="k">{it.cloudOnly ? 'Will save to' : 'Saved to'}</span>
           <span class="v path">
             <span title={it.saveDir}>{it.saveDir || 'Picked when it starts'}{it.fileName && (it.kind === 'http' || it.kind === 'media') ? `\\${it.fileName}` : ''}</span>
             {#if it.saveDir}<button class="btn sm ghost" onclick={() => api.reveal(it.id)}><Icon name="folder" size={14} />Show</button>{/if}
@@ -252,7 +252,7 @@
                   {:else if it.cloudOnly}{it.note || `Waiting for ${dname}`} · stays in the cloud
                   {:else}{it.note || `Waiting for ${dname}`} · comes to this PC when it's ready{/if}
                 </span>
-                {#if it.cloudOnly}<button class="btn sm" onclick={() => run(() => api.debridDownloadToPc(it.id))}><Icon name="download" size={13} />Download to this PC</button>{/if}
+                {#if it.cloudOnly}<button class="btn sm" onclick={() => (ui.dialog = { kind: 'topc', ids: [it.id] })}><Icon name="download" size={13} />Download to this PC…</button>{/if}
               {/if}
             </span>
           {:else}
