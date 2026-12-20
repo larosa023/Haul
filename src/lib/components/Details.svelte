@@ -41,7 +41,6 @@
 
   // Live view: speed graph for anything downloading, and the parts map for direct downloads.
   // Debrid torrents aren't coming to this PC yet: their card shows the service's progress instead.
-  const rdLive = $derived(!!it && ui.detailsTab === 'general' && it.kind === 'debrid' && it.status !== 'error');
   const live = $derived(!!it && ui.detailsTab === 'general' && it.kind !== 'debrid' && (it.status === 'downloading' || !!history.items[it.id]?.length));
   const hist = $derived(it ? (history.items[it.id] ?? []) : []);
   const peak = $derived(hist.length ? Math.max(...hist) : 0);
@@ -193,7 +192,7 @@
 
     <div class="body">
       {#if it && ui.detailsTab === 'general'}
-        <div class="gen" class:live={live || rdLive}>
+        <div class="gen" class:live>
         <div class="col">
         {#if it.safety}
           <div class="safe"><Safety report={it.safety} item={it} open={it.held || it.safety.grade >= 'C' || it.safety.verdict === 'suspicious' || it.safety.verdict === 'malicious'} {scanning} onrescan={it.status === 'completed' || it.status === 'seeding' ? () => rescan(it.id) : undefined} /></div>
@@ -222,7 +221,7 @@
           </div>
         {/if}
         <div class="grid">
-          <span class="k">Status</span><span class="v">{statusLabel(it)}{it.note ? ` · ${it.note}` : ''}</span>
+          <span class="k">Status</span><span class="v">{statusLabel(it)}{it.note && it.kind !== 'debrid' ? ` · ${it.note}` : ''}</span>
           {#if it.error}<span class="k">Problem</span><span class="v err">{it.error}</span>{/if}
           <span class="k">Saved to</span>
           <span class="v path">
@@ -238,7 +237,24 @@
             <span class="k">Link</span><span class="v copyable"><span class="url" title={it.source}>{it.source}</span><button class="icon-btn small" title="Copy link" onclick={() => copy(it.source)}><Icon name="copy" size={13} /></button></span>
             <span class="k">Format</span><span class="v">{it.media || '—'} · downloaded with yt-dlp{it.size ? '' : ' (size known once it starts)'}</span>
           {:else if it.kind === 'debrid'}
-            <span class="k">{dname}</span><span class="v">{it.status === 'error' ? `${dname} failed it: Retry adds it to ${dname} again` : it.note || `Waiting for ${dname}`}.{it.status === 'error' ? '' : it.cloudOnly ? ' Kept in the cloud only: nothing is downloaded to this PC until you choose Download to this PC.' : ' When it’s done, the files download here at full speed.'}</span>
+            {@const rdPct = it.status === 'completed' ? 100 : it.size ? Math.min(100, (it.done / it.size) * 100) : 0}
+            <span class="k">{dname}</span>
+            <span class="v rdrow">
+              {#if it.status === 'error'}
+                <span>Failed on {dname}. Retry adds it again.</span>
+              {:else}
+                <span class="rdline">
+                  <span class="rdbar"><span style="width: {rdPct}%"></span></span>
+                  <span class="faint">{it.status === 'completed' ? (it.cloudOnly ? 'In your cloud' : 'Ready') : `${rdPct.toFixed(rdPct > 0 && rdPct < 10 ? 1 : 0)}%`}</span>
+                </span>
+                <span class="faint">
+                  {#if it.status === 'completed' && it.cloudOnly}Nothing is on this PC yet.
+                  {:else if it.cloudOnly}{it.note || `Waiting for ${dname}`} · stays in the cloud
+                  {:else}{it.note || `Waiting for ${dname}`} · comes to this PC when it's ready{/if}
+                </span>
+                {#if it.cloudOnly}<button class="btn sm" onclick={() => run(() => api.debridDownloadToPc(it.id))}><Icon name="download" size={13} />Download to this PC</button>{/if}
+              {/if}
+            </span>
           {:else}
             <span class="k">Link</span><span class="v copyable"><span class="url" title={it.source}>{it.source}</span><button class="icon-btn small" title="Copy link" onclick={() => copy(it.source)}><Icon name="copy" size={13} /></button></span>
             {#if it.debrid}<span class="k">Through</span><span class="v">{dname} (the link is renewed automatically if it expires)</span>{/if}
@@ -275,23 +291,7 @@
           {#if it.finishedAt}<span class="k">Finished</span><span class="v">{date(it.finishedAt)}</span>{/if}
         </div>
         </div>
-        {#if rdLive && it}
-          {@const pct = it.size ? Math.min(100, (it.done / it.size) * 100) : 0}
-          <div class="livecard rd">
-            <div class="lhead">
-              <span class="big">{it.status === 'completed' ? 'Ready' : `${pct.toFixed(pct > 0 && pct < 10 ? 1 : 0)}%`}</span>
-              <span class="muted lsub">{eta(it.eta) ? `${eta(it.eta)} left` : ''}</span>
-            </div>
-            <div class="xbar rdbar"><span style="width: {it.status === 'completed' ? 100 : pct}%"></span></div>
-            <p class="rdtxt">{it.note || `Waiting for ${dname}`}</p>
-            <p class="faint rdhint">
-              {#if it.status === 'completed' && it.cloudOnly}In your {dname} cloud. Right-click › Download to this PC whenever you want it.
-              {:else if it.cloudOnly}{dname} is downloading it into your account. Nothing comes to this PC.
-              {:else}{dname} downloads it on its servers first; Haul starts bringing it to this PC as soon as it's ready.{/if}
-              {#if it.status !== 'completed' && pct === 0 && !/seeders/.test(it.note)} If it stays at 0% for a long time, the torrent may have no seeders.{/if}
-            </p>
-          </div>
-        {:else if live && it}
+        {#if live && it}
           <div class="livecard">
             <div class="lhead">
               <span class="big">{speed(it.speedDown) || '—'}</span>
@@ -430,10 +430,6 @@
   .tabs .icon-btn { width: 28px; height: 28px; }
   .grow { flex: 1; }
   .body { flex: 1; overflow: auto; padding: 12px 16px; user-select: text; }
-  .livecard.rd { gap: 10px; }
-  .rdbar { height: 6px; }
-  .rdtxt { margin: 0; font-size: 12.5px; }
-  .rdhint { margin: 0; font-size: 11.5px; line-height: 1.45; }
   .gen.live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 18px; align-items: start; }
   .livecard { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--bg)), var(--bg)); user-select: none; }
   .lhead { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -484,4 +480,8 @@
   .v.verify { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
   .v.verify.bad > span:first-child { color: var(--danger); }
   .catsel { height: 26px; padding: 0 26px 0 8px; font-size: 12.5px; max-width: 180px; }
+  .rdrow { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .rdline { display: flex; align-items: center; gap: 10px; width: min(360px, 100%); }
+  .rdline .rdbar { flex: 1; height: 5px; border-radius: 5px; background: var(--surface-strong); overflow: hidden; }
+  .rdline .rdbar span { display: block; height: 100%; background: var(--accent); transition: width 0.4s; }
 </style>

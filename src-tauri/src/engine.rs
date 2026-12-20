@@ -1889,7 +1889,7 @@ fn cloud_ready(id: u64) -> Result<(), String> {
             i.done = i.size;
             i.eta = -1;
             i.status = Status::Completed;
-            i.note = format!("In your {} cloud: stream it from the Cloud page, or Download to this PC", debrid::name());
+            i.note = format!("In your {} cloud", debrid::name());
             if i.finished_at == 0 {
                 i.finished_at = chrono::Utc::now().timestamp();
             }

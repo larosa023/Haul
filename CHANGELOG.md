@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.4
+
+- **Tidier details for debrid downloads.** The separate Real-Debrid card is gone: its progress is now one compact row in the details (a slim bar, where it stands, and **Download to this PC** for cloud-only ones), and "In your Real-Debrid cloud" is said once instead of four times.
+
 ## 0.13.3
 
 - **Download as a normal torrent.** When Real-Debrid (or another service) fails, blocks or removes a torrent, right-click it → **Download as a normal torrent**: Haul's own torrent engine downloads it instead, into the same category and folder.
