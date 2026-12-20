@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use crate::paths;
 
-pub const CATEGORIES: &[&str] = &["Video", "Music", "Games", "Software", "Archives", "Documents", "Images", "Other"];
+pub const CATEGORIES: &[&str] = &["Movies", "Shows", "Video", "Music", "Games", "Software", "Archives", "Documents", "Images", "Other"];
 
 /// A Torznab indexer for torrent search (Prowlarr, Jackett or a site's own feed).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -188,6 +188,9 @@ pub struct Settings {
     /// New debrid torrents stay in the debrid cloud (nothing downloaded to this PC) until
     /// "Download to this PC". The add dialog can change it for each torrent.
     pub debrid_cloud_only: bool,
+    /// Set once the downloads already in the list have been autosorted into the newer
+    /// categories (Movies, Shows, Games).
+    pub autosorted: bool,
 
     // Browser
     pub bridge_enabled: bool,
@@ -300,6 +303,7 @@ impl Default for Settings {
             debrid_hosters: true,
             debrid_torrents: "ask".into(),
             debrid_cloud_only: false,
+            autosorted: false,
             bridge_enabled: true,
             bridge_port: crate::bridge::DEFAULT_PORT,
             theme: "dark".into(),

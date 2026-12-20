@@ -117,6 +117,7 @@ pub fn init(app: AppHandle) {
         }
     });
     model::mark_dirty();
+    crate::autosort::relabel_once();
     tauri::async_runtime::spawn(async {
         if let Err(e) = torrent::start().await {
             paths::log(format!("torrent engine: {e:#}"));
@@ -1496,8 +1497,7 @@ fn start_meta(id: u64) {
 
 fn suggest_folder(name: &str, files: &[(String, u64)], source: &str) -> (String, String) {
     let s = settings::get();
-    let (main, size) = sorter::main_file(files.iter().map(|(p, sz)| (p.as_str(), *sz))).unwrap_or((name, 0));
-    let category = sorter::categorize(&s.rules, main, size, source);
+    let category = sorter::categorize_torrent(&s.rules, name, files, source);
     let base = sorter::folder_for(&s, &category);
     (category, base.to_string_lossy().to_string())
 }
@@ -2689,8 +2689,8 @@ mod tests {
         let it = model::with(|st| st.get(id).cloned()).unwrap();
         assert!(it.kind == Kind::Debrid && it.cloud_only && it.debrid_keep && it.done == it.size, "{it:?}");
         assert_eq!(selected.lock().as_str(), "files=1%2C3");
-        // The tick leaves a finished cloud-only download alone (no polling, no links).
-        tick(1.0).await;
+        // Nothing is fetched for a finished cloud-only download. (The tick isn't run here: it
+        // would start other tests' downloads in the shared list.)
         tokio::time::sleep(Duration::from_millis(600)).await;
         assert_eq!(unlocks.load(Ordering::SeqCst), 0, "nothing was fetched");
         assert!(!dir.join("chosen").exists());

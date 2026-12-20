@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+
+- **Autosort into Movies, Shows and Games.** Every new download is sorted automatically:
+  - Videos with episode or season markers (S01E02, 1x02, "Season 2", a season pack) go to **Shows**; films (a year plus a quality tag like 1080p or BluRay, or one big video) go to **Movies**. Short clips and yt-dlp videos stay in **Video**.
+  - Game repacks are spotted by name and contents (FitGirl, DODI, ElAmigos, GOG, InsaneRamZes, Online-Fix…, FitGirl's fg-01.bin parts, "Verify BIN files"), so a game in a .rar or an installer goes to **Games** instead of Archives or Software.
+  - Your own sorting rules still win: autosort only refines the built-in broad categories.
+  - With **Sort downloads into folders** on, they save into the new Movies and Shows folders (Settings → Sorting).
+- **Category filters in the sidebar**, with counts, for the categories in your list.
+- **Category tabs on the Cloud page**: your Real-Debrid (or other debrid) library is grouped into Movies, Shows, Games and so on from the names.
+- **What's already in your list is sorted once** into the new categories. Only the labels change; files stay where they are.
+- **Change a download's category** from the details panel.
+- **Move finished downloads into their category folders** (Settings → Sorting → Move now), optional and never automatic. Direct, debrid and video downloads move with their subfolders; torrents stay put so they keep seeding, and downloads saved to a folder of your own aren't touched. A move to another drive copies first and removes the original only once the copy is complete.
+
 ## 0.12.0
 
 - **Keep in cloud only** for debrid torrents (Real-Debrid, AllDebrid, Premiumize, TorBox). Switch on **Keep in cloud only** when you add a torrent, or make it the default in **Settings → Debrid**. The service downloads it into your account and Haul follows it until it's ready, but nothing comes down to this PC. The list shows it as **In cloud**.

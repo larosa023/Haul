@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import { history, app, ui, counts, saveSettings, type Filter } from '../state.svelte';
-  import { speed } from '../format.js';
+  import { speed, categoryCounts, CATEGORY_ICON } from '../format.js';
   import SpeedGraph from './SpeedGraph.svelte';
 
   const FILTERS: { id: Filter; label: string; icon: string }[] = [
@@ -14,6 +14,8 @@
   ];
 
   const c = $derived(counts());
+  // Autosort's categories, for the ones in the list.
+  const cats = $derived(categoryCounts(app.order.map((id) => app.items[id])));
   const t = $derived(app.totals);
   const alt = $derived(!!app.settings?.altEnabled);
 </script>
@@ -45,6 +47,19 @@
       </button>
     {/each}
   </nav>
+
+  {#if cats.length > 1}
+    <nav class="cats" aria-label="Categories">
+      <div class="navhead">Categories</div>
+      {#each cats as k (k.name)}
+        <button class="filter" class:on={ui.view === 'list' && ui.filter === `cat:${k.name}`} onclick={() => { ui.view = 'list'; ui.filter = `cat:${k.name}`; }}>
+          <Icon name={(CATEGORY_ICON as Record<string, string>)[k.name] ?? 'folder'} size={17} />
+          <span class="label">{k.name}</span>
+          <span class="count">{k.count}</span>
+        </button>
+      {/each}
+    </nav>
+  {/if}
 
   <nav class="more">
     <button class="filter" class:on={ui.view === 'search'} onclick={() => (ui.view = 'search')} title="Search torrents (Ctrl+K)">
@@ -99,6 +114,9 @@
   .new { margin: 2px 0 12px; height: 36px; width: 100%; justify-content: flex-start; padding: 0 12px; }
   nav { display: flex; flex-direction: column; gap: 1px; }
   nav.more { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  nav.cats { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); min-height: 0; overflow-y: auto; flex: 0 1 auto; scrollbar-width: thin; }
+  nav.cats .filter { height: 30px; flex-shrink: 0; }
+  .navhead { padding: 0 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3, var(--text-2)); opacity: 0.8; }
   .filter {
     position: relative; display: flex; align-items: center; gap: 11px; height: 36px; padding: 0 10px; border: 0; border-radius: 6px;
     background: none; color: var(--text-2); cursor: pointer; text-align: left; font-weight: 500;

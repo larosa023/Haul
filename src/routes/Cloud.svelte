@@ -5,7 +5,7 @@
   import Icon from '../lib/components/Icon.svelte';
   import { api, type CloudItem } from '../lib/api';
   import { app, ui, toast, errorText } from '../lib/state.svelte';
-  import { bytes, debridName } from '../lib/format.js';
+  import { bytes, debridName, categoryCounts } from '../lib/format.js';
 
   let list = $state<CloudItem[] | null>(null);
   let error = $state('');
@@ -15,7 +15,10 @@
   let getting = $state(new Set<string>());
   const s = $derived(app.settings!);
   const svc = $derived(debridName(s.debridService));
-  const shown = $derived((list ?? []).filter((c) => !filter.trim() || c.name.toLowerCase().includes(filter.trim().toLowerCase())));
+  // Autosort's categories (from each name), as tabs.
+  let cat = $state('');
+  const cats = $derived(categoryCounts(list ?? []));
+  const shown = $derived((list ?? []).filter((c) => (!cat || c.category === cat) && (!filter.trim() || c.name.toLowerCase().includes(filter.trim().toLowerCase()))));
   const inHaul = $derived(new Set(Object.values(app.items).map((i) => i.debridId).filter(Boolean)));
 
   async function load() {
@@ -72,6 +75,12 @@
   {:else if !list.length}
     <div class="empty"><Icon name="cloud" size={28} /><p>Nothing in your {svc} account yet. Torrents you download through it show up here.</p></div>
   {:else}
+    {#if cats.length > 1}
+      <div class="tabs" role="tablist">
+        <button role="tab" class:on={!cat} onclick={() => (cat = '')}>All <span class="n">{list.length}</span></button>
+        {#each cats as k (k.name)}<button role="tab" class:on={cat === k.name} onclick={() => (cat = k.name)}>{k.name} <span class="n">{k.count}</span></button>{/each}
+      </div>
+    {/if}
     <p class="muted small count">{shown.length} of {list.length} in your {svc} account · downloading from here keeps them in the account</p>
     <ul class="rows">
       {#each shown as c (c.id)}
@@ -122,4 +131,9 @@
   .chip { font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--surface-strong); color: var(--text-2); }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--text-3); text-align: center; }
   .empty p { margin: 0; max-width: 420px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+  .tabs button { height: 28px; padding: 0 11px; border-radius: 14px; border: 1px solid var(--line); background: none; color: var(--text-2); cursor: pointer; font-weight: 500; }
+  .tabs button:hover { color: var(--text); background: var(--surface-hover); }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+  .tabs .n { opacity: 0.7; font-variant-numeric: tabular-nums; margin-left: 2px; }
 </style>

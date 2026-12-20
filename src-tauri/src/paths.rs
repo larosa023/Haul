@@ -25,6 +25,9 @@ pub fn get() -> &'static Paths {
             exe_dir.join("data")
         } else if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             PathBuf::from(local).join("Haul")
+        } else if cfg!(test) {
+            // Tests never share (or keep) data between runs.
+            std::env::temp_dir().join(format!("haul-test-{}", std::process::id()))
         } else {
             dirs_home().join(".haul")
         };

@@ -517,8 +517,7 @@ fn haul_category(qb: &str, files: &[(String, u64)], name: &str) -> String {
             return k.clone();
         }
     }
-    let (main, size) = sorter::main_file(files.iter().map(|(p, sz)| (p.as_str(), *sz))).unwrap_or((name, 0));
-    sorter::categorize(&s.rules, main, size, "")
+    sorter::categorize_torrent(&s.rules, name, files, "")
 }
 
 fn scan_qbittorrent(custom: Option<&Path>) -> Result<(Scan, HashMap<String, Plan>), String> {

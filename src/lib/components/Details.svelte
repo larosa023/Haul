@@ -9,7 +9,7 @@
   import { app, ui, history, selection, selectedItems, toast, errorText, play, extractNow } from '../state.svelte';
   import { bytes, date, duration, percent, statusLabel, speed, eta } from '../format.js';
   const isMedia = (n: string) => /\.(mp4|m4v|mkv|webm|avi|mov|ts|m2ts|wmv|flv|mpg|mpeg|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(n);
-  const canPlay = (i: Item) => !i.held && (i.kind === 'http' ? isMedia(i.fileName || i.name) : i.kind === 'torrent' && (i.category === 'Video' || i.category === 'Music' || isMedia(i.name))) && i.status !== 'error' && i.status !== 'metadata';
+  const canPlay = (i: Item) => !i.held && (i.kind === 'http' ? isMedia(i.fileName || i.name) : i.kind === 'torrent' && (i.category === 'Video' || i.category === 'Movies' || i.category === 'Shows' || i.category === 'Music' || isMedia(i.name))) && i.status !== 'error' && i.status !== 'metadata';
 
   const sel = $derived(selectedItems());
   const it = $derived(sel.length === 1 ? sel[0] : null);
@@ -264,7 +264,11 @@
               {/if}
             </span>
           {/if}
-          <span class="k">Category</span><span class="v">{it.category || '—'}</span>
+          <span class="k">Category</span><span class="v">
+            <select class="select catsel" value={it.category} aria-label="Category" title="Change the category (files stay where they are)" onchange={(e) => run(() => api.setCategory(it.id, (e.currentTarget as HTMLSelectElement).value))}>
+              {#each [...new Set([...Object.keys(app.settings?.folders ?? {}), it.category].filter(Boolean))] as c (c)}<option value={c}>{c}</option>{/each}
+            </select>
+          </span>
           <span class="k">Added</span><span class="v">{date(it.added)}</span>
           {#if it.finishedAt}<span class="k">Finished</span><span class="v">{date(it.finishedAt)}</span>{/if}
         </div>
@@ -457,4 +461,5 @@
   .num .select { width: auto; }
   .v.verify { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
   .v.verify.bad > span:first-child { color: var(--danger); }
+  .catsel { height: 26px; padding: 0 26px 0 8px; font-size: 12.5px; max-width: 180px; }
 </style>

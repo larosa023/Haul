@@ -124,7 +124,7 @@
           <p class="big">Nothing here yet</p>
           <p class="muted">Press <span class="kbd">Ctrl</span> <span class="kbd">N</span>, paste a link or magnet, or drop a .torrent file here.</p>
         {:else}
-          <p class="muted">No {ui.filter === 'errors' ? 'errors' : `${ui.filter} downloads`}.</p>
+          <p class="muted">No {ui.filter === 'errors' ? 'errors' : ui.filter.startsWith('cat:') ? `downloads in ${ui.filter.slice(4)}` : `${ui.filter} downloads`}.</p>
         {/if}
       </div>
     {:else}

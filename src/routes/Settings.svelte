@@ -52,6 +52,26 @@
   const svc = $derived(SERVICES.find((x) => x.id === svcTab)!);
   const active = $derived(SERVICES.find((x) => x.id === s.debridService)!);
 
+  let moving = $state(false);
+  async function moveAll() {
+    moving = true;
+    try {
+      const r = await api.moveToCategoryFolders();
+      if (r.failed.length && !r.moved) toast(r.failed[0], 'error');
+      else {
+        const parts = [`Moved ${r.moved} download${r.moved === 1 ? '' : 's'}`];
+        if (r.inPlace) parts.push(`${r.inPlace} already in place`);
+        if (r.skipped) parts.push(`${r.skipped} left where they are`);
+        if (r.failed.length) parts.push(`${r.failed.length} couldn’t be moved (${r.failed[0]})`);
+        toast(parts.join(' · '), r.failed.length ? 'error' : 'success');
+      }
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      moving = false;
+    }
+  }
+
   async function rdUse(id: DebridService) {
     rd = await api.debridUse(id);
     toast(`Haul now uses ${SERVICES.find((x) => x.id === id)?.name}`, 'success');
@@ -509,7 +529,12 @@
               </div>
             {/each}
           </div>
-          <h3>Rules <span class="faint">(first match wins; no match = Other)</span></h3>
+          <div class="group">
+            <SettingRow title="Move finished downloads into their category folders" description="For downloads already on your PC that were sorted before (or into the wrong place): moves direct, debrid and video downloads into their category’s folder, keeping their subfolders. Torrents stay where they are so they keep seeding, and downloads you saved to a folder of your own aren’t touched. Moving to another drive copies first, so big games can take a while.">
+              <button class="btn" disabled={moving} onclick={moveAll}>{#if moving}<span class="spinner"></span>Moving…{:else}<Icon name="folder" size={14} />Move now{/if}</button>
+            </SettingRow>
+          </div>
+          <h3>Rules <span class="faint">(first match wins; no match = Other · then autosort splits videos into Movies and Shows, and spots game repacks)</span></h3>
           <div class="group rules">
             <div class="rhead"><span></span><span>Category</span><span>Extensions</span><span>Min MB</span><span>Max MB</span><span>Site contains</span><span></span></div>
             {#each s.rules as r, i (i)}

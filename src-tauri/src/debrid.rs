@@ -477,6 +477,8 @@ pub struct CloudItem {
     /// Unix time it was added (0 if the service doesn't say).
     pub added: i64,
     pub hash: String,
+    /// Autosort's category from the name (Movies, Shows, Games…).
+    pub category: String,
 }
 
 fn iso_time(v: &serde_json::Value) -> i64 {
@@ -505,6 +507,10 @@ pub async fn list() -> Result<Vec<CloudItem>, String> {
         Service::TorBox => tb::list().await?,
     };
     v.sort_by_key(|c| std::cmp::Reverse(c.added));
+    let rules = crate::settings::with(|s| s.rules.clone());
+    for c in &mut v {
+        c.category = crate::sorter::categorize_name(&rules, &c.name, c.size);
+    }
     Ok(v)
 }
 
@@ -535,6 +541,7 @@ pub fn parse_rd_item(t: &serde_json::Value) -> CloudItem {
         progress: t["progress"].as_f64().unwrap_or(0.0),
         added: iso_time(&t["added"]),
         hash: s_of(&t["hash"]),
+        category: String::new(),
     }
 }
 
@@ -774,6 +781,7 @@ mod ad {
                     progress: if code == 4 { 100.0 } else if size > 0 { u_of(&m["downloaded"]) as f64 * 100.0 / size as f64 } else { 0.0 },
                     added: iso_time(&m["uploadDate"]),
                     hash: s_of(&m["hash"]),
+                    category: String::new(),
                 }
             })
             .collect()
@@ -924,6 +932,7 @@ mod pm {
                     progress: t["progress"].as_f64().unwrap_or(0.0) * 100.0,
                     added: 0,
                     hash,
+                    category: String::new(),
                 }
             })
             .collect())
@@ -1030,6 +1039,7 @@ mod tb {
                     progress: t["progress"].as_f64().unwrap_or(0.0) * 100.0,
                     added: iso_time(&t["created_at"]),
                     hash: s_of(&t["hash"]),
+                    category: String::new(),
                 }
             })
             .collect())

@@ -2,7 +2,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api, on, type AddRequest, type Item, type Settings, type ToolsState, type Totals, type TorrentMeta, type UpdateState } from './api';
 import { matchesFilter, matchesSearch } from './format.js';
 
-export type Filter = 'all' | 'downloading' | 'seeding' | 'completed' | 'paused' | 'errors';
+export type Filter = 'all' | 'downloading' | 'seeding' | 'completed' | 'paused' | 'errors' | `cat:${string}`;
 
 type Dialog =
   | { kind: 'add'; url?: string; request?: AddRequest }
@@ -81,8 +81,8 @@ export function visibleItems(): Item[] {
   return out;
 }
 
-export function counts(): Record<Filter, number> {
-  const c: Record<Filter, number> = { all: 0, downloading: 0, seeding: 0, completed: 0, paused: 0, errors: 0 };
+export function counts(): Record<string, number> {
+  const c: Record<string, number> = { all: 0, downloading: 0, seeding: 0, completed: 0, paused: 0, errors: 0 };
   for (const id of app.order) {
     const it = app.items[id];
     if (!it) continue;

@@ -75,8 +75,21 @@ export function statusLabel(item) {
   }
 }
 
+/** Autosort's categories in the order they're shown, with their icons. */
+export const CATEGORY_ORDER = ['Movies', 'Shows', 'Games', 'Video', 'Music', 'Software', 'Archives', 'Documents', 'Images', 'Other'];
+export const CATEGORY_ICON = { Movies: 'video', Shows: 'layers', Games: 'puzzle', Video: 'play', Music: 'music', Software: 'box', Archives: 'archive', Documents: 'file', Images: 'sparkle', Other: 'dots' };
+/** Categories present in a list, in display order (custom ones last), with counts. */
+export function categoryCounts(list) {
+  const n = new Map();
+  for (const it of list) if (it?.category) n.set(it.category, (n.get(it.category) ?? 0) + 1);
+  const known = CATEGORY_ORDER.filter((c) => n.has(c));
+  const custom = [...n.keys()].filter((c) => !CATEGORY_ORDER.includes(c)).sort();
+  return [...known, ...custom].map((c) => ({ name: c, count: n.get(c) }));
+}
+
 /** Which sidebar filter an item belongs to. */
 export function matchesFilter(item, filter) {
+  if (typeof filter === 'string' && filter.startsWith('cat:')) return item.category === filter.slice(4);
   switch (filter) {
     case 'downloading': return ['queued', 'metadata', 'checking', 'downloading'].includes(item.status);
     case 'seeding': return item.status === 'seeding';

@@ -242,6 +242,18 @@ pub fn debrid_library_get(items: Vec<CloudPick>) -> Vec<u64> {
     items.iter().map(|c| engine::add_from_cloud(&c.id, &c.name, c.size, &c.hash)).collect()
 }
 
+/// Changes a download's category (its files stay where they are).
+#[tauri::command]
+pub fn set_category(id: u64, category: String) -> R<()> {
+    crate::autosort::set_category(id, &category)
+}
+
+/// Moves finished downloads into their category folders.
+#[tauri::command]
+pub async fn move_to_category_folders() -> crate::autosort::MoveReport {
+    tauri::async_runtime::spawn_blocking(crate::autosort::move_to_folders).await.unwrap_or_default()
+}
+
 /// Downloads a cloud-only debrid download to this PC.
 #[tauri::command]
 pub fn debrid_download_to_pc(id: u64) -> R<()> {
