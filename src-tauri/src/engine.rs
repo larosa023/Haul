@@ -57,6 +57,8 @@ struct Runtime {
     rechecking: HashSet<u64>,
     /// What the UI last got, to only send changes.
     sent: HashMap<u64, u64>,
+    /// Ticks so far (settled downloads are compared only every few ticks).
+    ticks: u64,
     /// Source bytes for torrents added from a file, until their metadata is read.
     sources: HashMap<u64, Vec<u8>>,
     /// Real-Debrid torrents being followed.
@@ -118,6 +120,7 @@ pub fn init(app: AppHandle) {
     });
     model::mark_dirty();
     crate::autosort::relabel_once();
+    tauri::async_runtime::spawn(watch_premium());
     tauri::async_runtime::spawn(async {
         if let Err(e) = torrent::start().await {
             paths::log(format!("torrent engine: {e:#}"));
@@ -458,12 +461,32 @@ pub(crate) async fn tick(dt: f64) {
     let mut seeding = 0;
     {
         let mut r = rt();
+        r.ticks += 1;
+        if r.ticks % 60 == 2 {
+            use chrono::Timelike;
+            let hour = chrono::Local::now().hour();
+            tauri::async_runtime::spawn(async move { start_tonight(hour) });
+        }
+        // Finished, paused and failed downloads rarely change, and what changes them tells the
+        // UI itself: they're compared every 5th tick (a safety net), not every second. With
+        // thousands in the list this keeps the tick light.
+        let full = r.ticks % 5 == 1;
         model::with(|st| {
             for it in &st.items {
                 match it.status {
                     Status::Downloading | Status::Metadata | Status::Checking => downloading += 1,
                     Status::Seeding => seeding += 1,
                     _ => {}
+                }
+                let settled = matches!(it.status, Status::Completed | Status::Paused | Status::Error)
+                    && it.speed_down == 0
+                    && it.speed_up == 0
+                    && r.sent.contains_key(&it.id)
+                    && crate::verify::running(it.id).is_none()
+                    && crate::extract::running(it.id).is_none()
+                    && crate::deepscan::running(it.id).is_none();
+                if settled && !full {
+                    continue;
                 }
                 let v = it.view();
                 let h = {
@@ -1956,6 +1979,108 @@ pub fn download_to_pc(id: u64) -> Result<(), String> {
     download_to_pc_in(id, None)
 }
 
+/// The overnight window for "Download tonight": 1 am to 6 am, local time.
+pub fn night(hour: u32) -> bool {
+    (1..6).contains(&hour)
+}
+
+/// "Download tonight": cloud-only debrid downloads come down, and paused ones resume, overnight.
+pub fn set_tonight(ids: &[u64], on: bool) -> Result<u32, String> {
+    let n = model::with(|st| {
+        let mut n = 0;
+        for id in ids {
+            if let Some(i) = st.get_mut(*id) {
+                let eligible = (i.kind == Kind::Debrid && i.cloud_only) || (i.paused && i.status != Status::Completed && i.status != Status::Seeding);
+                if eligible || !on {
+                    i.tonight = on;
+                    n += 1;
+                }
+            }
+        }
+        n
+    });
+    let views: Vec<_> = model::with(|st| ids.iter().filter_map(|id| st.get(*id).map(|i| i.view())).collect());
+    emit("items", views);
+    model::mark_dirty();
+    if on && n == 0 {
+        return Err("Only downloads kept in the cloud or paused can wait for tonight".into());
+    }
+    Ok(n)
+}
+
+/// Starts what's waiting for tonight, when it's night. Called from the tick once a minute.
+fn start_tonight(hour: u32) {
+    if !night(hour) {
+        return;
+    }
+    let due: Vec<(u64, bool)> = model::with(|st| st.items.iter().filter(|i| i.tonight).map(|i| (i.id, i.kind == Kind::Debrid && i.cloud_only)).collect());
+    if due.is_empty() {
+        return;
+    }
+    model::with(|st| {
+        for (id, _) in &due {
+            if let Some(i) = st.get_mut(*id) {
+                i.tonight = false;
+            }
+        }
+    });
+    let (cloud, paused): (Vec<_>, Vec<_>) = due.into_iter().partition(|(_, c)| *c);
+    for (id, _) in &cloud {
+        let _ = download_to_pc(*id);
+    }
+    if !paused.is_empty() {
+        resume(paused.iter().map(|(id, _)| *id).collect());
+    }
+    model::mark_dirty();
+    let n = cloud.len() + paused.len();
+    notify::show(0, "Overnight downloads started", &format!("{n} download{} waiting for tonight", if n == 1 { " was" } else { "s were" }), false);
+}
+
+/// Premium about to run out: checked at start and twice a day, said once a day in the last week.
+#[derive(serde::Serialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Expiring {
+    pub service: String,
+    pub days: i64,
+    pub expiration: String,
+}
+
+static EXPIRING: parking_lot::Mutex<Option<Expiring>> = parking_lot::Mutex::new(None);
+
+pub fn expiring() -> Option<Expiring> {
+    EXPIRING.lock().clone()
+}
+
+/// Days left to say something about, if any (`premium`: seconds left).
+pub fn expiry_days(kind: &str, premium: i64) -> Option<i64> {
+    if kind != "premium" && premium <= 0 {
+        return Some(0);
+    }
+    (premium < 7 * 86_400).then(|| (premium.max(0) + 86_399) / 86_400)
+}
+
+async fn watch_premium() {
+    tokio::time::sleep(Duration::from_secs(45)).await;
+    loop {
+        if debrid::active() {
+            if let Ok(a) = debrid::account().await {
+                let e = expiry_days(&a.kind, a.premium).map(|days| Expiring { service: debrid::name().to_string(), days, expiration: a.expiration.clone() });
+                *EXPIRING.lock() = e.clone();
+                if let Some(e) = e {
+                    emit("debrid-expiring", e.clone());
+                    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+                    if settings::with(|s| s.premium_warned_on != today) {
+                        settings::update(|s| s.premium_warned_on = today);
+                        let msg = if e.days == 0 { format!("Your {} premium has run out", e.service) } else { format!("Your {} premium runs out in {} day{}", e.service, e.days, if e.days == 1 { "" } else { "s" }) };
+                        notify::show(0, &msg, "Renew it to keep debrid downloads working", false);
+                    }
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(12 * 3600)).await;
+    }
+}
+
 /// "Download to this PC" into a folder picked then (None: the one chosen when it was added).
 pub fn download_to_pc_in(id: u64, folder: Option<&str>) -> Result<(), String> {
     model::with(|st| {
@@ -2689,6 +2814,30 @@ mod tests {
     fn torrent_dirs() {
         assert_eq!(torrent_dir("D:/V", "Show: S1", 3), std::path::Path::new("D:/V").join("Show_ S1").to_string_lossy());
         assert_eq!(torrent_dir("D:/V", "x", 1), "D:/V");
+    }
+
+    #[test]
+    fn tonight_and_premium() {
+        assert!(night(1) && night(5) && !night(0) && !night(6) && !night(14));
+        assert_eq!(expiry_days("premium", 30 * 86_400), None);
+        assert_eq!(expiry_days("premium", 6 * 86_400 + 5), Some(7));
+        assert_eq!(expiry_days("premium", 3600), Some(1));
+        assert_eq!(expiry_days("free", 0), Some(0));
+        let (cloud, paused, done) = model::with(|st| {
+            (
+                st.insert(Item { kind: Kind::Debrid, cloud_only: true, status: Status::Completed, name: "A".into(), ..Default::default() }),
+                st.insert(Item { kind: Kind::Http, paused: true, status: Status::Paused, name: "B".into(), ..Default::default() }),
+                st.insert(Item { kind: Kind::Http, status: Status::Completed, name: "C".into(), ..Default::default() }),
+            )
+        });
+        assert_eq!(set_tonight(&[cloud, paused, done], true).unwrap(), 2, "only cloud-only and paused ones wait");
+        assert!(model::with(|st| st.get(cloud).unwrap().tonight && st.get(paused).unwrap().tonight && !st.get(done).unwrap().tonight));
+        // Daytime: nothing starts.
+        start_tonight(14);
+        assert!(model::with(|st| st.get(cloud).unwrap().tonight));
+        set_tonight(&[cloud, paused], false).unwrap();
+        assert!(model::with(|st| !st.get(cloud).unwrap().tonight));
+        model::with(|st| st.items.retain(|i| ![cloud, paused, done].contains(&i.id)));
     }
 
     /// Retry on a torrent the debrid service failed adds it again instead of re-asking about

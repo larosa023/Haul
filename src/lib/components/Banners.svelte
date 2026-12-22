@@ -1,12 +1,21 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import { api } from '../api';
+  import { api, on } from '../api';
   import { app, ui, toast, errorText } from '../state.svelte';
   import { urlName, linkKind } from '../format.js';
 
   const u = $derived(app.update);
   const showUpdate = $derived(!!u && !ui.updateDismissed && (u.status === 'ready' || u.status === 'applying' || (u.status === 'downloading' && u.progress > 0)));
   const busy = $derived((app.totals?.downloading ?? 0) > 0);
+
+  // The debrid premium running out within a week.
+  let expiring = $state<{ service: string; days: number; expiration: string } | null>(null);
+  let expiringHidden = $state(false);
+  $effect(() => {
+    void api.debridExpiring().then((e) => (expiring = e)).catch(() => {});
+    const un = on<{ service: string; days: number; expiration: string }>('debrid-expiring', (e) => (expiring = e));
+    return () => void un.then((f) => f());
+  });
 
   async function restart(force: boolean) {
     try {
@@ -23,6 +32,15 @@
     ui.dialog = { kind: 'add', url };
   }
 </script>
+
+{#if expiring && !expiringHidden && app.settings?.debridEnabled}
+  <div class="banner" role="status">
+    <span class="dot warn"></span>
+    <span><strong>{expiring.days === 0 ? `Your ${expiring.service} premium has run out` : `Your ${expiring.service} premium runs out in ${expiring.days} day${expiring.days === 1 ? '' : 's'}`}</strong> <span class="muted">Renew it to keep debrid downloads and your cloud working.</span></span>
+    <span class="grow"></span>
+    <button class="icon-btn" aria-label="Hide" title="Hide" onclick={() => (expiringHidden = true)}><Icon name="x" size={15} /></button>
+  </div>
+{/if}
 
 {#if showUpdate && u}
   <div class="banner" role="status">
@@ -60,4 +78,5 @@
   .txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
   .grow { flex: 1; }
+  .dot.warn { background: var(--warn, #d9a441); }
 </style>

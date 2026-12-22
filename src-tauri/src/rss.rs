@@ -649,11 +649,10 @@ pub fn episode(title: &str) -> Option<Episode> {
         // Absolute numbering: season 1 unless the title says otherwise.
         let s = r.season.captures(title).and_then(|c| num(c.get(1)).or(num(c.get(2)))).unwrap_or(1);
         Episode { season: s, first: e, last: e, ..Default::default() }
-    } else if let Some(c) = r.season.captures(title) {
+    } else {
+        let c = r.season.captures(title)?;
         let s = num(c.get(1)).or(num(c.get(2)))?;
         Episode { season: s, ..Default::default() }
-    } else {
-        return None;
     };
     ep.repack = repack;
     Some(ep)

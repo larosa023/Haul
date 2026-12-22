@@ -67,6 +67,13 @@
       <button role="menuitem" title="Download it with Haul's own torrent engine instead of the debrid service" onclick={() => act(async () => { const nid = await api.debridAsTorrent(one.id); selectOnly(nid); })}><Icon name="magnet" size={15} />Download as a normal torrent</button>
       <hr />
     {/if}
+    {#if sel.length && sel.every((i) => (i.kind === 'debrid' && i.cloudOnly) || (i.status === 'paused' && i.kind !== 'debrid'))}
+      {#if sel.every((i) => i.tonight)}
+        <button role="menuitem" onclick={() => act(() => api.downloadTonight(sel.map((i) => i.id), false))}><Icon name="x" size={15} />Don't wait for tonight</button>
+      {:else}
+        <button role="menuitem" title="Start between 1 and 6 am, while you sleep" onclick={() => act(async () => { const n = await api.downloadTonight(sel.map((i) => i.id), true); toast(`${n} download${n === 1 ? '' : 's'} will start tonight`, 'success'); })}><Icon name="clock" size={15} />Download tonight</button>
+      {/if}
+    {/if}
     {#if sel.length > 1 && sel.every((i) => i.cloudOnly)}
       <button role="menuitem" onclick={() => act(async () => { ui.dialog = { kind: 'topc', ids: sel.map((i) => i.id) }; })}><Icon name="download" size={15} />Download {sel.length} to this PC…</button>
       <hr />

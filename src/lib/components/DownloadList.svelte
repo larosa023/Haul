@@ -92,6 +92,7 @@
     if (it.status === 'error') return it.error;
     if (it.extracting) return `Extracting… ${it.extracting[1] ? Math.floor((it.extracting[0] / it.extracting[1]) * 100) : 0}%`;
     if (it.note) return it.note;
+    if (it.tonight) return it.cloudOnly ? 'Downloads to this PC tonight (1–6 am)' : 'Resumes tonight (1–6 am)';
     if (it.verifying) return 'Verifying files…';
     if (it.verifyState === 'damaged') return `Damaged: ${it.verifyNote}`;
     if (it.verifyState === 'intact') return `Verified: ${it.verifyNote}`;

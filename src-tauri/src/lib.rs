@@ -407,6 +407,8 @@ pub fn run() {
             commands::debrid_link_delete,
             commands::set_category,
             commands::already_have,
+            commands::download_tonight,
+            commands::debrid_expiring,
             commands::storage_report,
             commands::storage_delete_archives,
             commands::move_to_category_folders,

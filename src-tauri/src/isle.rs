@@ -108,7 +108,7 @@ async fn run() {
             shown = false;
             continue;
         }
-        if !CONNECTED.load(Ordering::Relaxed) || last_probe.map_or(true, |t| t.elapsed() > Duration::from_secs(10)) {
+        if !CONNECTED.load(Ordering::Relaxed) || last_probe.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
             last_probe = Some(Instant::now());
             if !probe().await {
                 shown = false;

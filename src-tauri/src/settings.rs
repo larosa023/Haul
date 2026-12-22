@@ -191,6 +191,8 @@ pub struct Settings {
     /// Set once the downloads already in the list have been autosorted into the newer
     /// categories (Movies, Shows, Games).
     pub autosorted: bool,
+    /// The day the "premium runs out soon" notice was last shown (once a day).
+    pub premium_warned_on: String,
 
     // Browser
     pub bridge_enabled: bool,
@@ -304,6 +306,7 @@ impl Default for Settings {
             debrid_torrents: "ask".into(),
             debrid_cloud_only: false,
             autosorted: false,
+            premium_warned_on: String::new(),
             bridge_enabled: true,
             bridge_port: crate::bridge::DEFAULT_PORT,
             theme: "dark".into(),

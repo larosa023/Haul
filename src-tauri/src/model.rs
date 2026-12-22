@@ -135,6 +135,8 @@ pub struct Item {
     /// The debrid service itself failed this torrent (error, dead, bad magnet): Retry adds it
     /// to the service again instead of asking about the failed one.
     pub debrid_failed: bool,
+    /// "Download tonight": started overnight (1–6 am) instead of now.
+    pub tonight: bool,
 
     // Video / music (yt-dlp)
     pub media: Option<crate::media::MediaOptions>,
@@ -254,6 +256,7 @@ impl Item {
             "scanning": self.scan_progress(),
             "debridId": self.debrid_id,
             "cloudOnly": self.cloud_only,
+            "tonight": self.tonight,
             "verifyState": self.verify_state,
             "verifyNote": self.verify_note,
             "verifiedAt": self.verified_at,

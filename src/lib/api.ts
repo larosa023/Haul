@@ -61,6 +61,8 @@ export interface Item {
   debridLink: string;
   /** Debrid torrent kept in the cloud only (nothing downloaded to this PC yet). */
   cloudOnly: boolean;
+  /** "Download tonight": starts between 1 and 6 am. */
+  tonight: boolean;
   /** Last Verify result: '', 'intact', 'damaged', 'readable' (no checksum to compare), 'unchecked'. */
   verifyState: '' | 'intact' | 'damaged' | 'readable' | 'unchecked';
   verifyNote: string;
@@ -596,6 +598,8 @@ export const api = {
   debridLinksGet: (items: { name: string; url: string; link: string; size: number }[]) => call<number[]>('debrid_links_get', { items }),
   debridLinkDelete: (id: string) => call<void>('debrid_link_delete', { id }),
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
+  downloadTonight: (ids: number[], on: boolean) => call<number>('download_tonight', { ids, on }),
+  debridExpiring: () => call<{ service: string; days: number; expiration: string } | null>('debrid_expiring'),
   alreadyHave: (probes: { name: string; hash?: string; size?: number; except?: number }[]) => call<(Have | null)[]>('already_have', { probes }),
   storageReport: () => call<StorageReport>('storage_report'),
   storageDeleteArchives: (ids: number[]) => call<{ bytes: number; failed: string[] }>('storage_delete_archives', { ids }),

@@ -242,6 +242,18 @@ pub fn debrid_library_get(items: Vec<CloudPick>) -> Vec<u64> {
     items.iter().map(|c| engine::add_from_cloud(&c.id, &c.name, c.size, &c.hash)).collect()
 }
 
+/// "Download tonight" on or off for these downloads; how many it applies to.
+#[tauri::command]
+pub fn download_tonight(ids: Vec<u64>, on: bool) -> R<u32> {
+    engine::set_tonight(&ids, on)
+}
+
+/// The debrid premium running out within a week, if it is.
+#[tauri::command]
+pub fn debrid_expiring() -> Option<engine::Expiring> {
+    engine::expiring()
+}
+
 /// What you already have that matches each of these (search results, a torrent being added).
 #[tauri::command]
 pub fn already_have(probes: Vec<crate::library::Probe>) -> Vec<Option<crate::library::Have>> {

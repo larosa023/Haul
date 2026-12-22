@@ -28,6 +28,19 @@
     }
   }
 
+  async function tonight() {
+    busy = true;
+    try {
+      const n = await api.downloadTonight(items.map((i) => i.id), true);
+      toast(`${n === 1 ? items[0].name : `${n} downloads`} will download tonight`, 'success');
+      ui.dialog = null;
+    } catch (e) {
+      toast(errorText(e), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
   async function go() {
     if (busy || !folder.trim()) return;
     busy = true;
@@ -63,6 +76,7 @@
   {#snippet footer()}
     <span class="grow"></span>
     <button class="btn ghost" onclick={() => (ui.dialog = null)}>Cancel</button>
+    <button class="btn" disabled={busy || !items.length} title="Start between 1 and 6 am, while you sleep (into the folder chosen when it was added)" onclick={tonight}>Tonight</button>
     <button class="btn primary" disabled={busy || !folder.trim() || !items.length} onclick={go}>{#if busy}<span class="spinner"></span>{/if}Download</button>
   {/snippet}
 </Modal>

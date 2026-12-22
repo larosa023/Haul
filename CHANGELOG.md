@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- **Faster with big lists.** Each second Haul compared every download in the list to see what to send to the window; finished, paused and failed ones are now compared every 5 seconds instead (anything that changes them still shows at once). With thousands of downloads that's about a fifth of the work, and the engine holds its locks for much less time, so active downloads stay smooth.
+- **Download tonight.** Right-click downloads kept in your debrid cloud, or paused ones, → **Download tonight**, or press **Tonight** in the Download to this PC window: they start between 1 and 6 am while you sleep, and the list shows what's waiting. **Don't wait for tonight** undoes it.
+- **Premium reminder.** In the last week of your debrid premium (and once it has run out), Haul shows a banner and a notification once a day, so debrid downloads don't stop by surprise.
+- Code clean-up (lints).
+
 ## 0.15.0
 
 - **Storage** (new in the sidebar): where your space goes and what's safe to clean.
