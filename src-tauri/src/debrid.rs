@@ -613,6 +613,7 @@ pub fn parse_rd_item(t: &serde_json::Value) -> CloudItem {
 }
 
 pub async fn delete(id: &str) {
+    crate::library::cloud_changed();
     match service() {
         Service::RealDebrid => rd_delete(id).await,
         Service::AllDebrid => ad::delete(id).await,

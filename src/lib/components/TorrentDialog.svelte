@@ -1,13 +1,20 @@
 <script lang="ts">
   import { debridName } from '../format.js';
   import Modal from './Modal.svelte';
+  import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
   import SpaceNote from './SpaceNote.svelte';
-  import { api, isTauri, type TorrentMeta } from '../api';
+  import { api, isTauri, type TorrentMeta, type Have } from '../api';
   import { app, ui, toast, errorText, selectOnly } from '../state.svelte';
   import { bytes } from '../format.js';
 
   let { meta }: { meta: TorrentMeta } = $props();
+  // Something you already have of this (this torrent, or another version of it).
+  let have = $state<Have | null>(null);
+  $effect(() => {
+    const m = meta;
+    void api.alreadyHave([{ name: m.name, hash: m.hash, size: m.size, except: m.id }]).then((r) => (have = r[0] ?? null)).catch(() => {});
+  });
 
   // svelte-ignore state_referenced_locally
   let prio: number[] = $state(meta.files.map(() => 2));
@@ -77,6 +84,16 @@
 </script>
 
 <Modal title={meta.name} width={720} onclose={cancel}>
+  {#if have}
+    <div class="havebar" class:similar={have.level === 'similar'}>
+      <Icon name={have.place === 'cloud' ? 'cloud' : have.place === 'pc' ? 'check' : 'download'} size={15} />
+      <span>
+        {#if have.level === 'same'}<b>You already have this</b> · {have.label}{#if have.name !== meta.name}: {have.name}{/if}
+        {:else}<b>You have another version</b> · {have.label}: {have.name}{/if}
+      </span>
+      {#if have.id != null}<button class="btn sm ghost" onclick={() => { selectOnly(have!.id!); ui.view = 'list'; }}>Show it</button>{/if}
+    </div>
+  {/if}
   <div class="top">
     <div class="row2">
       <label class="field">
@@ -162,4 +179,7 @@
   .sel { height: 26px; font-size: 12px; }
   .more { padding: 8px 0; font-size: 12px; }
   .hash { font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .havebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 12px; border-radius: 9px; font-size: 12.5px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--text); }
+  .havebar.similar { background: color-mix(in srgb, var(--warn, #d9a441) 16%, transparent); }
+  .havebar span { flex: 1; min-width: 0; }
 </style>

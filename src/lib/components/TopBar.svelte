@@ -29,9 +29,9 @@
 </script>
 
 <header class="top" data-tauri-drag-region>
-  {#if ui.view === 'settings' || ui.view === 'search' || ui.view === 'cloud'}
+  {#if ui.view === 'settings' || ui.view === 'search' || ui.view === 'cloud' || ui.view === 'storage'}
     <button class="icon-btn" title="Back (Esc)" onclick={() => (ui.view = 'list')}><Icon name="chevronLeft" /></button>
-    <h1 data-tauri-drag-region>{ui.view === 'search' ? 'Torrent search' : ui.view === 'cloud' ? `${debridName(app.settings?.debridService)} library` : 'Settings'}</h1>
+    <h1 data-tauri-drag-region>{ui.view === 'search' ? 'Torrent search' : ui.view === 'cloud' ? `${debridName(app.settings?.debridService)} library` : ui.view === 'storage' ? 'Storage' : 'Settings'}</h1>
   {:else}
     <div class="search">
       <Icon name="search" size={15} />

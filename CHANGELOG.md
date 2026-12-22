@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- **Storage** (new in the sidebar): where your space goes and what's safe to clean.
+  - Every drive Haul saves to, with how much Haul's downloads take, everything else, and what's free. A drive that's almost full is flagged.
+  - Space by category (click one to see those downloads) and your biggest downloads.
+  - **Extracted archives**: games and other archives that are already extracted still take their full size; delete just the archive files (all parts of a multi-part set) and keep what came out. Only offered when what came out is still there, and torrents keep theirs so they can seed.
+  - **Duplicates**: the same download saved twice in different places; the first copy is kept.
+  - **Gone from disk**: finished downloads whose files were moved or deleted outside Haul, to tidy the list.
+  - Nothing is deleted without a second click.
+- **"Already have it" warnings.**
+  - Search results show **On this PC**, **In your Real-Debrid cloud** or **Downloading** when you already have that exact torrent, and **Another version…** when you have a different upload of the same title (another repack or quality).
+  - Adding a torrent shows the same at the top of the add window, with **Show it**.
+  - Matched by info hash first, then by name; your debrid cloud is included even for things you never added through Haul.
+
 ## 0.14.1
 
 - **Pick the folder when you Download to this PC.** Download to this PC (right-click, the details panel, or the Cloud page) now asks where to save it first, with Browse and the free space on that drive. It starts at the folder chosen when it was added. Select several cloud-only downloads to bring them all down at once: they go to their own folders unless you pick one for all of them.

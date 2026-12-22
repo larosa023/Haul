@@ -76,6 +76,10 @@
         <span class="label">Cloud</span>
       </button>
     {/if}
+    <button class="filter" class:on={ui.view === 'storage'} onclick={() => (ui.view = 'storage')} title="Your drives, what takes the space, and what's safe to clean">
+      <Icon name="hdd" size={17} />
+      <span class="label">Storage</span>
+    </button>
   </nav>
 
   <div class="spacer" data-tauri-drag-region></div>

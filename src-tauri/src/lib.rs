@@ -33,6 +33,7 @@ mod space;
 mod stream;
 mod verify;
 mod autosort;
+mod library;
 mod search;
 mod sorter;
 mod tools;
@@ -405,6 +406,9 @@ pub fn run() {
             commands::debrid_links_get,
             commands::debrid_link_delete,
             commands::set_category,
+            commands::already_have,
+            commands::storage_report,
+            commands::storage_delete_archives,
             commands::move_to_category_folders,
             commands::verify_cancel,
             commands::extract_now,

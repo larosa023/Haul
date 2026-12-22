@@ -153,6 +153,9 @@ pub struct Item {
     /// Archives of this download that are already extracted (file names), so Continue and
     /// Extract don't do them twice.
     pub extracted_parts: Vec<String>,
+    /// Where extracted archives came out (so Storage only offers to delete an archive whose
+    /// contents are still there).
+    pub extracted_to: Vec<String>,
     pub notified: bool,
     /// Flagged by the safety scan and paused until the user reviews it (Continue or Delete).
     pub held: bool,

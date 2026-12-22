@@ -29,6 +29,7 @@
     search: () => import('./routes/Search.svelte'),
     cloud: () => import('./routes/Cloud.svelte'),
     feeds: () => import('./routes/Feeds.svelte'),
+    storage: () => import('./routes/Storage.svelte'),
   };
   type PageKey = keyof typeof pages;
   let loaded = $state<Partial<Record<PageKey, Component>>>({});
@@ -218,6 +219,8 @@
         {#if loaded.cloud}{@const P = loaded.cloud}<P />{/if}
       {:else if ui.view === 'feeds'}
         {#if loaded.feeds}{@const P = loaded.feeds}<P />{/if}
+      {:else if ui.view === 'storage'}
+        {#if loaded.storage}{@const P = loaded.storage}<P />{/if}
       {:else}
         <Banners />
         <DownloadList />

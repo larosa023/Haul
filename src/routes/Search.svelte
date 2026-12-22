@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from '../lib/components/Icon.svelte';
-  import { api, type SearchHit } from '../lib/api';
+  import { api, type SearchHit, type Have } from '../lib/api';
   import { app, ui, toast, errorText, selectOnly, findDuplicate } from '../lib/state.svelte';
   import { bytes, debridName } from '../lib/format.js';
 
@@ -23,6 +23,25 @@
   let desc = $state(true);
   let filter = $state('');
   let adding = $state(new Set<string>());
+  // What you already have of each result (on this PC, in your cloud, downloading), by hash or name.
+  let haves = $state<Record<string, Have | null>>({});
+  const hkey = (h: SearchHit) => h.link + h.source;
+  $effect(() => {
+    const list = hits;
+    void app.order.length; // again when the list changes
+    if (!list.length) return;
+    const t = setTimeout(async () => {
+      try {
+        const res = await api.alreadyHave(list.map((h) => ({ name: h.title, hash: h.link, size: h.size })));
+        const m: Record<string, Have | null> = {};
+        list.forEach((h, i) => (m[hkey(h)] = res[i] ?? null));
+        haves = m;
+      } catch {
+        /* the chips are a nicety */
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  });
 
   const CATS = [
     ['', 'All'],
@@ -155,7 +174,13 @@
                 <span class="src">{h.source}</span>
                 {#if h.category}<span>{h.category}</span>{/if}
                 {#if h.downloads}<span>{h.downloads.toLocaleString()} downloads</span>{/if}
-                {#if dup}<span class="have"><Icon name="check" size={11} stroke={2.6} /> In your list</span>{/if}
+                {#if haves[hkey(h)]}
+                  {@const hv = haves[hkey(h)]!}
+                  <span class="have" class:similar={hv.level === 'similar'} title={hv.level === 'same' ? `You already have this: ${hv.name}` : `You have another version: ${hv.name}`}>
+                    <Icon name={hv.place === 'cloud' ? 'cloud' : hv.place === 'pc' ? 'check' : 'download'} size={11} stroke={2.6} />
+                    {hv.level === 'same' ? hv.label : `Another version ${hv.place === 'pc' ? 'on this PC' : hv.place === 'cloud' ? 'in your cloud' : 'in your list'}`}
+                  </span>
+                {:else if dup}<span class="have"><Icon name="check" size={11} stroke={2.6} /> In your list</span>{/if}
               </span>
             </div>
             <span class="c-size">{h.size ? bytes(h.size) : '—'}</span>
@@ -217,6 +242,7 @@
   .meta { display: flex; gap: 10px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
   .src { color: var(--text-2); }
   .have { display: inline-flex; align-items: center; gap: 3px; color: var(--ok); }
+  .have.similar { color: var(--warn, #d9a441); }
   .c-size, .c-age { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .c-seed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .c-seed small { color: var(--text-3); font-weight: 400; }

@@ -81,6 +81,35 @@ export interface LinkItem {
   category: string;
 }
 
+/** Something you already have that matches (search results, a torrent being added). */
+export interface Have {
+  level: 'same' | 'similar';
+  place: 'pc' | 'cloud' | 'downloading' | 'list';
+  label: string;
+  name: string;
+  id: number | null;
+}
+
+export interface StorageEntry {
+  id: number;
+  name: string;
+  bytes: number;
+  category: string;
+  note: string;
+}
+
+export interface StorageReport {
+  drives: { root: string; total: number; free: number; haul: number; folders: string[] }[];
+  categories: { name: string; bytes: number; count: number }[];
+  total: number;
+  biggest: StorageEntry[];
+  archives: StorageEntry[];
+  duplicates: { name: string; keep: StorageEntry; extra: StorageEntry[] }[];
+  missing: StorageEntry[];
+  cloud: number;
+  cloudCount: number;
+}
+
 export interface CloudItem {
   id: string;
   name: string;
@@ -567,6 +596,9 @@ export const api = {
   debridLinksGet: (items: { name: string; url: string; link: string; size: number }[]) => call<number[]>('debrid_links_get', { items }),
   debridLinkDelete: (id: string) => call<void>('debrid_link_delete', { id }),
   debridLibraryGet: (items: { id: string; name: string; size: number; hash: string }[]) => call<number[]>('debrid_library_get', { items }),
+  alreadyHave: (probes: { name: string; hash?: string; size?: number; except?: number }[]) => call<(Have | null)[]>('already_have', { probes }),
+  storageReport: () => call<StorageReport>('storage_report'),
+  storageDeleteArchives: (ids: number[]) => call<{ bytes: number; failed: string[] }>('storage_delete_archives', { ids }),
   setCategory: (id: number, category: string) => call<void>('set_category', { id, category }),
   moveToCategoryFolders: () => call<{ moved: number; inPlace: number; skipped: number; failed: string[] }>('move_to_category_folders'),
   debridAsTorrent: (id: number) => call<number>('debrid_as_torrent', { id }),

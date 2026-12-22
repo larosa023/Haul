@@ -1131,7 +1131,15 @@ fn extract_all(id: u64, password: Option<String>, reviewed: bool) -> Flow {
                 if done.skipped > 0 {
                     note.push_str(&format!(" ({} left out: links or unsafe names)", done.skipped));
                 }
-                model::with(|st| st.get_mut(id).map(|i| i.extracted_parts.push(name.clone())));
+                let out_path = done.out.to_string_lossy().to_string();
+                model::with(|st| {
+                    st.get_mut(id).map(|i| {
+                        i.extracted_parts.push(name.clone());
+                        if !i.extracted_to.contains(&out_path) {
+                            i.extracted_to.push(out_path);
+                        }
+                    })
+                });
                 set_extract(id, "running", note);
                 // What came out keeps the "from the internet" mark.
                 if s.safety_motw && matches!(it.kind, Kind::Http | Kind::Media) {
@@ -1775,6 +1783,7 @@ async fn debrid_job(id: u64) -> Result<(), String> {
             debrid::add_torrent_file(bytes).await?
         };
         model::with(|st| st.get_mut(id).map(|i| i.debrid_id = rd.clone()));
+        crate::library::cloud_changed();
         rt().sources.remove(&id);
     }
     let mut selected = false;

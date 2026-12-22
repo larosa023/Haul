@@ -242,6 +242,32 @@ pub fn debrid_library_get(items: Vec<CloudPick>) -> Vec<u64> {
     items.iter().map(|c| engine::add_from_cloud(&c.id, &c.name, c.size, &c.hash)).collect()
 }
 
+/// What you already have that matches each of these (search results, a torrent being added).
+#[tauri::command]
+pub fn already_have(probes: Vec<crate::library::Probe>) -> Vec<Option<crate::library::Have>> {
+    crate::library::check(&probes)
+}
+
+/// Storage: drives, space by category, and what's safe to clean.
+#[tauri::command]
+pub async fn storage_report() -> crate::library::Report {
+    tauri::async_runtime::spawn_blocking(crate::library::report).await.unwrap_or_default()
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Freed {
+    pub bytes: u64,
+    pub failed: Vec<String>,
+}
+
+/// Deletes archives that were already extracted (what came out stays).
+#[tauri::command]
+pub async fn storage_delete_archives(ids: Vec<u64>) -> Freed {
+    let (bytes, failed) = tauri::async_runtime::spawn_blocking(move || crate::library::delete_archives(&ids)).await.unwrap_or_default();
+    Freed { bytes, failed }
+}
+
 /// Changes a download's category (its files stay where they are).
 #[tauri::command]
 pub fn set_category(id: u64, category: String) -> R<()> {
