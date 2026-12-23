@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../lib/components/Icon.svelte';
+  import DoneChip from '../lib/components/DoneChip.svelte';
   import { api, type SearchHit, type Have } from '../lib/api';
   import { app, ui, toast, errorText, selectOnly, findDuplicate } from '../lib/state.svelte';
   import { bytes, debridName } from '../lib/format.js';
@@ -98,10 +99,13 @@
     }
   }
 
+  // Results added from here: their Get button becomes an animated "Added" chip.
+  let added = $state(new Set<string>());
   async function add(h: SearchHit, viaDebrid?: boolean) {
     adding = new Set(adding).add(h.link);
     try {
       const r = await api.searchAdd(h.link, viaDebrid);
+      added = new Set(added).add(h.link);
       if (!r.existing) toast(`Added ${h.title}`, 'success');
       selectOnly(r.id);
     } catch (e) {
@@ -189,7 +193,9 @@
             <span class="c-act">
               {#if h.infoUrl}<button class="icon-btn" title="Open its page" onclick={() => api.openLink(h.infoUrl)}><Icon name="open" size={15} /></button>{/if}
               {#if debrid && s.debridTorrents === 'ask'}<button class="icon-btn" title="Download through {debridName(s.debridService)}" disabled={adding.has(h.link)} onclick={() => add(h, true)}><Icon name="cloud" size={15} /></button>{/if}
+              {#if added.has(h.link)}<DoneChip fresh label="Added" />{:else}
               <button class="btn sm primary" title={debrid && s.debridTorrents === 'always' ? `Download through ${debridName(s.debridService)}` : 'Download as a torrent'} disabled={adding.has(h.link)} onclick={() => add(h, debrid && s.debridTorrents === 'ask' ? false : undefined)}>{#if adding.has(h.link)}<span class="spinner"></span>{:else}<Icon name={debrid && s.debridTorrents === 'always' ? 'cloud' : 'download'} size={14} />{/if}Get</button>
+              {/if}
             </span>
           </div>
         {/each}

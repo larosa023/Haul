@@ -3,6 +3,7 @@
   // without searching for it. Removing a download from Haul leaves it here.
   import { onMount } from 'svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import DoneChip from '../lib/components/DoneChip.svelte';
   import { api, type CloudItem, type LinkItem } from '../lib/api';
   import { app, ui, toast, errorText } from '../lib/state.svelte';
   import { bytes, debridName, categoryCounts } from '../lib/format.js';
@@ -165,7 +166,7 @@
             <span class="acts">
               <button class="btn sm ghost danger" title="Remove it from this list (on {svc} too)" onclick={() => delLink(l)}>{confirm === l.id ? 'Remove?' : ''}<Icon name="trash" size={13} /></button>
               {#if linkInHaul.has(l.url) || linkInHaul.has(l.link) || getting.has(l.id)}
-                <span class="chip">In Haul</span>
+                <DoneChip fresh={getting.has(l.id)} />
               {:else}
                 <button class="btn sm primary" onclick={() => getLink(l)}><Icon name="download" size={13} />Download</button>
               {/if}
@@ -203,7 +204,7 @@
             {#if cloudOnly.has(c.id)}
               <button class="btn sm primary" disabled={c.status === 'error'} title="It's in Haul as cloud-only: bring it to this PC" onclick={() => toPc(c)}><Icon name="download" size={13} />Download to this PC…</button>
             {:else if inHaul.has(c.id) || getting.has(c.id)}
-              <span class="chip">In Haul</span>
+              <DoneChip fresh={getting.has(c.id)} />
             {:else}
               <button class="btn sm primary" disabled={c.status === 'error'} onclick={() => get(c)}><Icon name="download" size={13} />Download</button>
             {/if}

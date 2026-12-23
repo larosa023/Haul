@@ -54,4 +54,12 @@
   .footer { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 60%, transparent); border-radius: 0 0 10px 10px; }
   @keyframes fade { from { opacity: 0; } }
   @keyframes pop { from { opacity: 0; transform: scale(0.97) translateY(6px); } }
+  /* Spring dialog (from the animation hub): a small overshoot that settles. */
+  @media (prefers-reduced-motion: no-preference) {
+    .modal { animation: spring 420ms linear(0, 0.36 12%, 0.85 26%, 1.06 38%, 1.07 46%, 1.01 60%, 0.995 74%, 1) both; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scrim, .modal { animation: none; }
+  }
+  @keyframes spring { from { opacity: 0; transform: translateY(18px) scale(0.92); } 30% { opacity: 1; } }
 </style>

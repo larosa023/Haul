@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import SpeedGraph from '../lib/components/SpeedGraph.svelte';
   import Icon from '../lib/components/Icon.svelte';
+  import FileHop from '../lib/components/FileHop.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
   import Switch from '../lib/components/Switch.svelte';
   import { api, isTauri, type Adapter, type DebridService, type DebridState, type MediaOptions, type ProwlarrStatus, type DefenderHealth, type Rule, type Settings } from '../lib/api';
@@ -531,7 +532,7 @@
           </div>
           <div class="group">
             <SettingRow title="Move finished downloads into their category folders" description="For downloads already on your PC that were sorted before (or into the wrong place): moves direct, debrid and video downloads into their category’s folder, keeping their subfolders. Torrents stay where they are so they keep seeding, and downloads you saved to a folder of your own aren’t touched. Moving to another drive copies first, so big games can take a while.">
-              <button class="btn" disabled={moving} onclick={moveAll}>{#if moving}<span class="spinner"></span>Moving…{:else}<Icon name="folder" size={14} />Move now{/if}</button>
+              <button class="btn" disabled={moving} onclick={moveAll}>{#if moving}<FileHop />Moving…{:else}<Icon name="folder" size={14} />Move now{/if}</button>
             </SettingRow>
           </div>
           <h3>Rules <span class="faint">(first match wins; no match = Other · then autosort splits videos into Movies and Shows, and spots game repacks)</span></h3>

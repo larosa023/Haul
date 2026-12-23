@@ -14,6 +14,15 @@
   ];
 
   const c = $derived(counts());
+  // Drop into tray (from the animation hub): the Downloading icon drops in when a new
+  // download starts.
+  let drops = $state(0);
+  let lastDownloading = -1; // not at start-up
+  $effect(() => {
+    const n = c.downloading;
+    if (lastDownloading >= 0 && n > lastDownloading) drops++;
+    lastDownloading = n;
+  });
   // Autosort's categories, for the ones in the list.
   const cats = $derived(categoryCounts(app.order.map((id) => app.items[id])));
   const t = $derived(app.totals);
@@ -41,7 +50,11 @@
         class:err={f.id === 'errors' && c.errors > 0}
         onclick={() => { ui.view = 'list'; ui.filter = f.id; }}
       >
-        <Icon name={f.icon} size={17} />
+        {#if f.id === 'downloading'}
+          {#key drops}<span class="ico" class:drop={drops > 0}><Icon name={f.icon} size={17} /></span>{/key}
+        {:else}
+          <Icon name={f.icon} size={17} />
+        {/if}
         <span class="label">{f.label}</span>
         {#if c[f.id]}<span class="count">{c[f.id]}</span>{/if}
       </button>
@@ -142,4 +155,15 @@
   .sp :global(svg) { flex-shrink: 0; }
   .alt { width: 30px; height: 30px; }
   .settings .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .ico { display: inline-flex; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ico.drop { animation: drop 900ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
+  }
+  @keyframes drop {
+    0% { transform: translateY(-9px); opacity: 0; }
+    40% { transform: translateY(2px); opacity: 1; }
+    55% { transform: translateY(0) scaleY(0.88); }
+    70% { transform: scaleY(1.04); }
+    100% { transform: none; }
+  }
 </style>

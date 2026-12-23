@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0
+
+Motion from the animation hub, used where it means something and kept small:
+
+- **Spring dialog**: windows like Add download and Download to this PC open with a small spring.
+- **Drop into tray**: the Downloading icon in the sidebar drops in when a new download starts.
+- **Download button**: on the Cloud page, Download turns into an **In Haul** chip that fills with your accent and draws a check; on Search, Get becomes an animated **Added** chip.
+- **Liquid fill**: the Storage page's drive and category bars fill up as it opens.
+- **File hop**: files hop between folders while a download is extracting, and while Move now moves files.
+- All of it is CSS (no extra work for the app), follows your theme's accent, and is turned off when Windows' "Animation effects" setting is off.
+
 ## 0.16.0
 
 - **Faster with big lists.** Each second Haul compared every download in the list to see what to send to the window; finished, paused and failed ones are now compared every 5 seconds instead (anything that changes them still shows at once). With thousands of downloads that's about a fifth of the work, and the engine holds its locks for much less time, so active downloads stay smooth.

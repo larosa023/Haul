@@ -96,11 +96,11 @@
   {:else}
     <div class="scroll">
       <section class="drives">
-        {#each r.drives as d (d.root)}
+        {#each r.drives as d, di (d.root)}
           {@const used = d.total - d.free}
           <div class="card drive" class:low={d.free < d.total * 0.1}>
             <div class="dh"><Icon name="hdd" size={16} /><b>{d.root}</b><span class="muted small">{bytes(d.free)} free of {bytes(d.total)}</span></div>
-            <div class="meter" title="Haul's downloads {bytes(d.haul)} · everything else {bytes(Math.max(0, used - d.haul))} · free {bytes(d.free)}">
+            <div class="meter fill" style="--d: {di * 90}ms" title="Haul's downloads {bytes(d.haul)} · everything else {bytes(Math.max(0, used - d.haul))} · free {bytes(d.free)}">
               <span class="other" style="width: {pct(Math.max(0, used - d.haul), d.total)}%"></span>
               <span class="haul" style="width: {pct(d.haul, d.total)}%"></span>
             </div>
@@ -115,11 +115,11 @@
         <section class="card">
           <h3>By category</h3>
           {#if !r.categories.length}<p class="muted small">Nothing finished on this PC yet.</p>{/if}
-          {#each r.categories as c (c.name)}
+          {#each r.categories as c, ci (c.name)}
             <button class="catrow" onclick={() => { ui.view = 'list'; ui.filter = `cat:${c.name}`; }} title="Show them in the list">
               <Icon name={(CATEGORY_ICON as Record<string, string>)[c.name] ?? 'folder'} size={15} />
               <span class="cn">{c.name}</span>
-              <span class="cbar"><span style="width: {pct(c.bytes, catMax)}%"></span></span>
+              <span class="cbar fill" style="--d: {120 + ci * 45}ms"><span style="width: {pct(c.bytes, catMax)}%"></span></span>
               <span class="cv">{bytes(c.bytes)}</span>
               <span class="faint small cc">{c.count}</span>
             </button>
@@ -228,4 +228,10 @@
   .rn b, .rn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .ok { margin: 4px 0 0; color: var(--ok); display: flex; align-items: center; gap: 5px; }
   .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--text-2); }
+  /* Liquid fill (from the animation hub): the bars fill up when the page opens. */
+  @media (prefers-reduced-motion: no-preference) {
+    .fill > span { animation: fillup 900ms var(--d, 0ms) cubic-bezier(0.25, 0.9, 0.3, 1) both; }
+    .meter.fill > .haul { animation-delay: calc(var(--d, 0ms) + 250ms); }
+  }
+  @keyframes fillup { from { width: 0; } }
 </style>

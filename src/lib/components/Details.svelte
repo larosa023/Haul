@@ -1,6 +1,7 @@
 <script lang="ts">
   import { debridName } from '../format.js';
   import Icon from './Icon.svelte';
+  import FileHop from './FileHop.svelte';
   import Switch from './Switch.svelte';
   import SpeedGraph from './SpeedGraph.svelte';
   import SegmentMap from './SegmentMap.svelte';
@@ -202,7 +203,7 @@
         {#if it.extracting}
           {@const pct = it.extracting[1] ? Math.min(100, (it.extracting[0] / it.extracting[1]) * 100) : 0}
           <div class="xbox on">
-            <div class="xh"><Icon name="archive" size={15} /><b>Extracting… {pct.toFixed(0)}%</b><span class="muted">{bytes(it.extracting[0])} of {bytes(it.extracting[1])}</span><span class="grow"></span><button class="btn sm ghost" onclick={() => api.extractStop(it.id)}><Icon name="pause" size={13} />Stop</button></div>
+            <div class="xh"><FileHop /><b>Extracting… {pct.toFixed(0)}%</b><span class="muted">{bytes(it.extracting[0])} of {bytes(it.extracting[1])}</span><span class="grow"></span><button class="btn sm ghost" onclick={() => api.extractStop(it.id)}><Icon name="pause" size={13} />Stop</button></div>
             <div class="xbar"><span style="width:{pct}%"></span></div>
           </div>
         {:else if canExtract(it) && (it.extractState !== '' || isArchiveName(it.fileName || it.name))}
