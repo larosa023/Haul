@@ -6,6 +6,12 @@
 
 <p align="center">A clean download manager and torrent client for Windows, in one light app.</p>
 
+<p align="center">
+  <img src="docs/preview.gif" width="900" alt="Haul in action: downloads in progress with live speed and parts map, torrent search, RSS auto-download rules and the Real-Debrid library" />
+  <br />
+  <sub><a href="docs/preview.mp4">Watch the full-quality clip (MP4)</a> · sample data</sub>
+</p>
+
 Haul does what IDM, qBittorrent and a video downloader do, in a single small app built with [Tauri](https://tauri.app) and [Svelte](https://svelte.dev): fast multi-connection direct downloads, video and music from 1,800+ sites, and a full torrent client powered by [librqbit](https://github.com/ikatson/rqbit). It lives in the tray, has no accounts, ads or telemetry, needs no admin rights, and runs no background services.
 
 ## Features
