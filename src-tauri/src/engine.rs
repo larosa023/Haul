@@ -164,6 +164,7 @@ pub fn selected_files(prio: &[u8]) -> Vec<usize> {
 
 async fn loop_forever() {
     let mut last_save = Instant::now();
+    let mut last_counters = Instant::now();
     let mut last = Instant::now();
     loop {
         tokio::time::sleep(Duration::from_millis(1000)).await;
@@ -171,8 +172,14 @@ async fn loop_forever() {
         last = Instant::now();
         tick(dt).await;
         if last_save.elapsed() > Duration::from_secs(3) {
-            model::save_if_dirty();
             last_save = Instant::now();
+            // Real changes within 3 seconds; counters that only tick along (seeding time,
+            // torrent progress) every 30. Saved off the update loop, so the disk never holds it up.
+            let counters = last_counters.elapsed() >= model::COUNTERS_EVERY;
+            if counters {
+                last_counters = Instant::now();
+            }
+            let _ = tauri::async_runtime::spawn_blocking(move || model::save_periodic(counters)).await;
         }
     }
 }
@@ -221,10 +228,11 @@ pub(crate) async fn tick(dt: f64) {
             let limit = model::with(|st| st.get(id).map(|i| i.limit_down)).unwrap_or(0);
             t.ctl.limiter.set_rate(limit as u64 * 1024);
             model::with(|st| {
-                if let Some(it) = st.get_mut(id) {
-                    if !segs.is_empty() {
+                if let Some(it) = st.get_mut_quiet(id) {
+                    if !segs.is_empty() && segs != it.segments {
                         it.done = segs.iter().map(|x| x.done).sum();
                         it.segments = segs;
+                        model::mark_dirty();
                     }
                     it.speed_down = speed;
                     it.eta = if speed > 0 && it.size > 0 { (it.size.saturating_sub(it.done) / speed) as i64 } else { -1 };
@@ -287,78 +295,48 @@ pub(crate) async fn tick(dt: f64) {
     }
 
     // ---- torrents
-    let torrent_items: Vec<(u64, String, Vec<u8>, bool, u32, u32, u64)> = model::with(|st| {
+    let torrent_items: Vec<(u64, String, bool, u32, u32, u64)> = model::with(|st| {
         st.items
             .iter()
             .filter(|i| i.kind == Kind::Torrent && !i.info_hash.is_empty() && !i.file_prio.is_empty())
-            .map(|i| (i.id, i.info_hash.clone(), i.file_prio.clone(), i.sequential, i.limit_down, i.limit_up, i.uploaded))
+            .map(|i| (i.id, i.info_hash.clone(), i.sequential, i.limit_down, i.limit_up, i.uploaded))
             .collect()
     });
     let mut tor_down = 0u64;
     let mut tor_up = 0u64;
     let engine_running = torrent::session().is_some();
-    for (id, hash, prio, seq, ld, lu, uploaded) in torrent_items {
+    for (id, hash, seq, ld, lu, uploaded) in torrent_items {
         let Some(stv) = torrent::stats(&hash) else { continue };
         tor_down += stv.down;
         tor_up += stv.up;
         // Per-torrent settings live in the running torrent, so reapply when it (re)starts.
-        let base = {
+        let (base, restarted) = {
             let mut r = rt();
             let entry = r.live.entry(id).or_insert((0, uploaded));
-            if stv.live_id != 0 && entry.0 != stv.live_id {
+            let restarted = stv.live_id != 0 && entry.0 != stv.live_id;
+            if restarted {
                 *entry = (stv.live_id, uploaded);
-                torrent::apply_live(&hash, &prio, seq, ld, lu);
             }
-            entry.1
+            (entry.1, restarted)
         };
+        if restarted {
+            let prio = model::with(|st| st.get(id).map(|i| i.file_prio.clone())).unwrap_or_default();
+            torrent::apply_live(&hash, &prio, seq, ld, lu);
+        }
         let recheck_ended = stv.state != "checking" && rt().rechecking.remove(&id);
         let just_finished = model::with(|st| {
-            let Some(it) = st.get_mut(id) else { return false };
-            it.size = stv.total;
-            it.done = stv.done;
-            it.speed_down = stv.down;
-            it.speed_up = stv.up;
-            it.peers = stv.peers;
-            if stv.state == "live" {
-                it.uploaded = base + stv.uploaded_live;
+            let Some(it) = st.get_mut_quiet(id) else { return false };
+            let counters = (it.size, it.done, it.uploaded, it.seeding_secs);
+            let kept = (it.status, it.finished_at, it.notified);
+            let error = it.error.clone(); // usually empty: no copy
+            let r = update_torrent(it, &stv, dt, base, recheck_ended);
+            // Only what's kept on disk counts as a change; speeds and peers are live values.
+            if (it.status, it.finished_at, it.notified) != kept || it.error != error {
+                model::mark_dirty();
+            } else if (it.size, it.done, it.uploaded, it.seeding_secs) != counters {
+                model::mark_counters_dirty();
             }
-            it.eta = stv.total.saturating_sub(stv.done).checked_div(stv.down).map(|s| s as i64).unwrap_or(-1);
-            let was_finished = it.is_finished();
-            // A Force Recheck that just ended: if pieces turned out missing, the download isn't
-            // done any more (it finishes, and is checked and announced, again later).
-            if stv.state != "checking" && recheck_ended && !stv.finished && it.finished_at > 0 {
-                it.finished_at = 0;
-                it.notified = false;
-                if it.is_finished() {
-                    it.status = if it.paused { Status::Paused } else { Status::Queued };
-                }
-            }
-            match stv.state {
-                "error" => {
-                    it.status = Status::Error;
-                    it.error = stv.error.clone();
-                }
-                "checking" => it.status = Status::Checking,
-                "live" if stv.finished => {
-                    it.status = Status::Seeding;
-                    it.seeding_secs += dt.round() as u64;
-                }
-                "live" => it.status = Status::Downloading,
-                _ => {
-                    // paused: decided by the queue below
-                    if stv.finished && it.status == Status::Seeding {
-                        it.status = Status::Completed;
-                    }
-                    // A check that ended paused: show what it is now.
-                    if it.status == Status::Checking {
-                        it.status = if stv.finished { Status::Completed } else if it.paused { Status::Paused } else { Status::Queued };
-                    }
-                }
-            }
-            if stv.finished && it.finished_at == 0 {
-                it.finished_at = chrono::Utc::now().timestamp();
-            }
-            stv.finished && !was_finished && it.finished_at > 0 && !it.notified
+            r
         });
         if just_finished {
             mark_finished(id);
@@ -471,6 +449,8 @@ pub(crate) async fn tick(dt: f64) {
         // UI itself: they're compared every 5th tick (a safety net), not every second. With
         // thousands in the list this keeps the tick light.
         let full = r.ticks % 5 == 1;
+        // Downloads being verified, extracted or scanned (asked once, not per download).
+        let busy: HashSet<u64> = crate::verify::running_ids().into_iter().chain(crate::extract::running_ids()).chain(crate::deepscan::running_ids()).collect();
         model::with(|st| {
             for it in &st.items {
                 match it.status {
@@ -482,22 +462,16 @@ pub(crate) async fn tick(dt: f64) {
                     && it.speed_down == 0
                     && it.speed_up == 0
                     && r.sent.contains_key(&it.id)
-                    && crate::verify::running(it.id).is_none()
-                    && crate::extract::running(it.id).is_none()
-                    && crate::deepscan::running(it.id).is_none();
+                    && !busy.contains(&it.id);
                 if settled && !full {
                     continue;
                 }
-                let v = it.view();
-                let h = {
-                    use std::hash::{Hash, Hasher};
-                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                    v.to_string().hash(&mut hasher);
-                    hasher.finish()
-                };
+                // A fingerprint of what the window shows; the view itself is only built for the
+                // ones that changed.
+                let h = it.view_hash();
                 if r.sent.get(&it.id) != Some(&h) {
                     r.sent.insert(it.id, h);
-                    changed.push(v);
+                    changed.push(it.view());
                 }
             }
         });
@@ -517,6 +491,55 @@ pub(crate) async fn tick(dt: f64) {
     crate::tray::update_tooltip(&totals);
     emit("totals", totals);
     crate::updater::maybe_apply_when_idle(downloading == 0);
+}
+
+/// Copies a torrent's live stats onto its item. True if it just finished.
+fn update_torrent(it: &mut Item, stv: &torrent::Stats, dt: f64, base: u64, recheck_ended: bool) -> bool {
+    it.size = stv.total;
+    it.done = stv.done;
+    it.speed_down = stv.down;
+    it.speed_up = stv.up;
+    it.peers = stv.peers;
+    if stv.state == "live" {
+        it.uploaded = base + stv.uploaded_live;
+    }
+    it.eta = stv.total.saturating_sub(stv.done).checked_div(stv.down).map(|s| s as i64).unwrap_or(-1);
+    let was_finished = it.is_finished();
+    // A Force Recheck that just ended: if pieces turned out missing, the download isn't
+    // done any more (it finishes, and is checked and announced, again later).
+    if stv.state != "checking" && recheck_ended && !stv.finished && it.finished_at > 0 {
+        it.finished_at = 0;
+        it.notified = false;
+        if it.is_finished() {
+            it.status = if it.paused { Status::Paused } else { Status::Queued };
+        }
+    }
+    match stv.state {
+        "error" => {
+            it.status = Status::Error;
+            it.error = stv.error.clone();
+        }
+        "checking" => it.status = Status::Checking,
+        "live" if stv.finished => {
+            it.status = Status::Seeding;
+            it.seeding_secs += dt.round() as u64;
+        }
+        "live" => it.status = Status::Downloading,
+        _ => {
+            // paused: decided by the queue below
+            if stv.finished && it.status == Status::Seeding {
+                it.status = Status::Completed;
+            }
+            // A check that ended paused: show what it is now.
+            if it.status == Status::Checking {
+                it.status = if stv.finished { Status::Completed } else if it.paused { Status::Paused } else { Status::Queued };
+            }
+        }
+    }
+    if stv.finished && it.finished_at == 0 {
+        it.finished_at = chrono::Utc::now().timestamp();
+    }
+    stv.finished && !was_finished && it.finished_at > 0 && !it.notified
 }
 
 trait NowOrNever<T> {
@@ -582,7 +605,10 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
                 let hash = model::with(|st| st.get(*id).map(|i| i.info_hash.clone())).unwrap_or_default();
                 if !engine_running {
                     model::with(|st| {
-                        if let Some(it) = st.get_mut(*id) {
+                        if let Some(it) = st.get_mut_quiet(*id) {
+                            if it.status != Status::Queued {
+                                model::mark_dirty();
+                            }
                             it.status = Status::Queued;
                             it.speed_down = 0;
                             it.speed_up = 0;
@@ -631,9 +657,10 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
         if paused || active_seeds >= max_seeds {
             torrent::pause(&hash).await;
             model::with(|st| {
-                if let Some(it) = st.get_mut(id) {
+                if let Some(it) = st.get_mut_quiet(id) {
                     if it.status == Status::Seeding {
                         it.status = Status::Completed;
+                        model::mark_dirty();
                     }
                     it.speed_up = 0;
                 }
@@ -651,6 +678,7 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
                 it.status = Status::Paused;
                 it.speed_down = 0;
                 it.speed_up = 0;
+                model::mark_dirty();
             }
         }
     });
@@ -658,11 +686,12 @@ async fn schedule(s: &settings::Settings, engine_running: bool) {
 
 fn set_status(id: u64, status: Status) {
     model::with(|st| {
-        if let Some(it) = st.get_mut(id) {
+        if let Some(it) = st.get_mut_quiet(id) {
             if it.status != status {
                 it.status = status;
                 it.speed_down = 0;
                 it.speed_up = 0;
+                model::mark_dirty();
             }
         }
     });

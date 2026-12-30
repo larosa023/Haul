@@ -102,6 +102,11 @@ pub fn running(id: u64) -> Option<(u64, u64)> {
     ctls().get(&id).map(|c| (c.done.load(Ordering::Relaxed), c.total.load(Ordering::Relaxed)))
 }
 
+/// Every download this is running for right now.
+pub fn running_ids() -> Vec<u64> {
+    ctls().keys().copied().collect()
+}
+
 // ---------------------------------------------------------------- hash and reputation cache
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

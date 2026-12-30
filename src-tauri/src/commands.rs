@@ -12,7 +12,8 @@ type R<T> = Result<T, String>;
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppState {
-    items: Vec<serde_json::Value>,
+    /// The list, already in JSON (made in one pass, straight from the downloads).
+    items: Box<serde_json::value::RawValue>,
     settings: Settings,
     totals: engine::Totals,
     update: updater::UpdateState,
@@ -26,7 +27,7 @@ pub struct AppState {
 pub fn get_state() -> AppState {
     let p = paths::get();
     AppState {
-        items: model::with(|s| s.items.iter().map(|i| i.view()).collect()),
+        items: model::with(|s| serde_json::value::to_raw_value(&s.items.iter().map(|i| i.view_ref()).collect::<Vec<_>>())).unwrap_or_else(|_| serde_json::value::RawValue::from_string("[]".into()).unwrap()),
         settings: settings::get(),
         totals: engine::totals(),
         update: updater::state(),

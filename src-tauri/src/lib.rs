@@ -32,6 +32,7 @@ mod deepscan;
 mod space;
 mod stream;
 mod verify;
+mod perf;
 mod autosort;
 mod library;
 mod search;

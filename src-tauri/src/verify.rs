@@ -53,6 +53,11 @@ pub fn running(id: u64) -> Option<(u64, u64)> {
     ctls().get(&id).map(|c| (c.done.load(Ordering::Relaxed), c.total.load(Ordering::Relaxed)))
 }
 
+/// Every download this is running for right now.
+pub fn running_ids() -> Vec<u64> {
+    ctls().keys().copied().collect()
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
     /// Matched its checksum(s). `what` says against what.

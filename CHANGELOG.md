@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.1
+
+**Lighter and smoother, especially with a long list.** Nothing looks different; measured with 5,000 downloads in the list and 100 torrents seeding:
+
+- **Much less work when nothing is downloading**: about 70% less CPU, and Haul no longer rewrites its download list to disk every 3 seconds when nothing has changed (it was 10 rewrites of a 12 MB file every 30 seconds; now 1, for seeding time and upload totals, and none at all when nothing is seeding).
+- **No more hiccups every few seconds**: the check Haul does every 5 seconds took 100 to 150 ms with a long list and now takes about 25 to 50 ms, so the window and running downloads aren't held up.
+- **Opens faster with a long list**: the window gets the whole list about 5 times faster (about 40 ms instead of 195 ms for 5,000 downloads).
+- Saving the list holds up the rest of Haul for about 8 ms instead of 34 ms, and happens off the update loop.
+- Download speeds and memory use are unchanged.
+
 ## 0.17.0
 
 Motion from the animation hub, used where it means something and kept small:
