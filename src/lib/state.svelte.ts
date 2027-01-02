@@ -33,7 +33,7 @@ export const app = $state({
 });
 
 export const ui = $state({
-  view: 'list' as 'list' | 'settings' | 'search' | 'cloud' | 'feeds' | 'storage',
+  view: 'list' as 'list' | 'settings' | 'search' | 'cloud' | 'feeds' | 'channels' | 'storage',
   settingsTab: 'general',
   filter: 'all' as Filter,
   search: '',

@@ -926,7 +926,7 @@ pub fn merge(store: &mut Store, feed: u64, items: Vec<Parsed>, at: i64) -> usize
 
 // ---------------------------------------------------------------- network
 
-async fn fetch_feed(url: &str) -> Result<ParsedFeed, String> {
+pub(crate) async fn fetch_feed(url: &str) -> Result<ParsedFeed, String> {
     let r = crate::http::client()
         .get(url)
         .header("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5")

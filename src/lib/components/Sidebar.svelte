@@ -83,6 +83,10 @@
       <Icon name="rss" size={17} />
       <span class="label">Feeds</span>
     </button>
+    <button class="filter" class:on={ui.view === 'channels'} onclick={() => (ui.view = 'channels')} title="YouTube channels whose new uploads download on their own">
+      <Icon name="youtube" size={17} />
+      <span class="label">Channels</span>
+    </button>
     {#if app.settings?.debridEnabled}
       <button class="filter" class:on={ui.view === 'cloud'} onclick={() => (ui.view = 'cloud')} title="What's already in your debrid account">
         <Icon name="cloud" size={17} />

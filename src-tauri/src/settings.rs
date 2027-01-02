@@ -198,6 +198,12 @@ pub struct Settings {
     pub bridge_enabled: bool,
     pub bridge_port: u16,
 
+    // Phone (send links from your phone, over your home network)
+    pub phone_enabled: bool,
+    pub phone_port: u16,
+    /// Pairing key in the phone's link; made the first time it's turned on.
+    pub phone_key: String,
+
     // Appearance
     pub theme: String,
     /// "theme" | "windows" | "#rrggbb"
@@ -309,6 +315,9 @@ impl Default for Settings {
             premium_warned_on: String::new(),
             bridge_enabled: true,
             bridge_port: crate::bridge::DEFAULT_PORT,
+            phone_enabled: false,
+            phone_port: crate::phone::DEFAULT_PORT,
+            phone_key: String::new(),
             theme: "dark".into(),
             accent: "theme".into(),
             native_title_bar: false,

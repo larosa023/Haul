@@ -2023,7 +2023,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "haul"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2034,12 +2034,14 @@ dependencies = [
  "flate2",
  "fs4",
  "futures-util",
+ "getrandom 0.2.17",
  "hex",
  "librqbit",
  "lzma-rust2 0.19.0",
  "netdev",
  "parking_lot 0.12.5",
  "percent-encoding",
+ "qrcode",
  "regex",
  "reqwest 0.12.28",
  "roxmltree",
@@ -4137,6 +4139,12 @@ name = "pxfm"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5688da11ccf90d77535f99e6ea6db13c1c8930cfd0f48a28e00127750724006d"
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quanta"

@@ -96,6 +96,8 @@ pub async fn set_settings(mut new: Settings) -> R<Settings> {
     new.hf_token = old.hf_token.clone();
     new.vt_key = old.vt_key.clone();
     new.mb_key = old.mb_key.clone();
+    // The phone's pairing key only changes through phone_new_key (the window's copy may be old).
+    new.phone_key = old.phone_key.clone();
     new.schema = old.schema;
     let saved = settings::replace(new);
     if old.launch_at_startup != saved.launch_at_startup {

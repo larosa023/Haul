@@ -29,6 +29,7 @@
     search: () => import('./routes/Search.svelte'),
     cloud: () => import('./routes/Cloud.svelte'),
     feeds: () => import('./routes/Feeds.svelte'),
+    channels: () => import('./routes/Channels.svelte'),
     storage: () => import('./routes/Storage.svelte'),
   };
   type PageKey = keyof typeof pages;
@@ -219,6 +220,8 @@
         {#if loaded.cloud}{@const P = loaded.cloud}<P />{/if}
       {:else if ui.view === 'feeds'}
         {#if loaded.feeds}{@const P = loaded.feeds}<P />{/if}
+      {:else if ui.view === 'channels'}
+        {#if loaded.channels}{@const P = loaded.channels}<P />{/if}
       {:else if ui.view === 'storage'}
         {#if loaded.storage}{@const P = loaded.storage}<P />{/if}
       {:else}

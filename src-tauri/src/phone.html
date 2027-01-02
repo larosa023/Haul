@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Haul">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#101217">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Send to Haul</title>
+<style>
+:root { --bg:#101217; --card:#181b22; --card2:#20242d; --line:#2a2e38; --text:#e9ebf1; --mute:#9499a6; --accent:#4f8cff; --ok:#3ecf8e; --bad:#ff6b5e; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 24px); }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+header img { width: 40px; height: 40px; border-radius: 10px; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--mute); font-size: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+textarea { width: 100%; min-height: 92px; resize: vertical; font: inherit; font-size: 16px; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; min-height: 48px; padding: 0 18px; cursor: pointer; }
+.send { width: 100%; margin-top: 10px; background: var(--accent); color: #fff; font-size: 17px; }
+.send:disabled { opacity: 0.55; }
+.msg { margin: 10px 2px 0; font-size: 15px; min-height: 1.4em; }
+.msg.ok { color: var(--ok); } .msg.bad { color: var(--bad); }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mute); margin: 4px 2px 10px; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li { background: var(--card2); border-radius: 12px; padding: 10px 12px; }
+li .n { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+li .s { font-size: 13px; color: var(--mute); }
+li .s.failed { color: var(--bad); } li .s.done { color: var(--ok); }
+.bar { height: 4px; border-radius: 4px; background: var(--line); margin-top: 6px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--accent); }
+details summary { cursor: pointer; font-weight: 600; list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: " ›"; color: var(--mute); }
+details[open] summary::after { content: " ⌄"; }
+ol { padding-left: 20px; margin: 10px 0 0; }
+ol li { background: none; padding: 4px 0; border-radius: 0; }
+input.addr { width: 100%; font: 13px ui-monospace, Menlo, monospace; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 6px 0; }
+.empty { color: var(--mute); font-size: 14px; }
+.hide { display: none !important; }
+b { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/icon.png" alt="">
+    <div><h1>Send to Haul</h1><div class="sub" id="pc">Downloads start on your PC</div></div>
+  </header>
+
+  <div id="unpaired" class="card hide">
+    <p style="margin-top:0"><b>This phone isn't paired yet.</b></p>
+    <p class="sub" style="margin-bottom:0">On your PC, open Haul, go to Settings › Phone and scan the code with your iPhone's Camera. If you made a new code in Haul, scan the new one.</p>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card">
+      <textarea id="link" placeholder="Paste a link: a video, a file or a magnet" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="send" id="go">Send to Haul</button>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+
+    <div class="card">
+      <h2>Sent from your phone</h2>
+      <ul id="recent"><li class="empty">Nothing yet. Links you send show here with how they're doing.</li></ul>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Keep this on your Home Screen</summary>
+        <ol>
+          <li>Tap the Share button at the bottom of Safari.</li>
+          <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        </ol>
+        <p class="sub">Haul's icon then opens this page. Copy a link anywhere, open it, paste and tap Send.</p>
+      </details>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Send from the Share menu</summary>
+        <p class="sub">A Shortcut puts <b>Send to Haul</b> in the Share menu of Safari, YouTube and other apps. It takes a minute to set up, once.</p>
+        <ol>
+          <li>Tap the box, then <b>Select All</b> and <b>Copy</b>:
+            <input class="addr" id="addr" readonly></li>
+          <li>Open the <b>Shortcuts</b> app, tap <b>+</b> and name it <b>Send to Haul</b>.</li>
+          <li>Tap the name at the top, then <b>Details</b>, turn on <b>Show in Share Sheet</b> and tap Done. Set it to receive <b>URLs</b> and <b>Text</b>.</li>
+          <li>Add the action <b>Get Contents of URL</b>. Tap its URL, paste what you copied, then tap <b>Shortcut Input</b> in the bar above the keyboard so it comes right after.</li>
+          <li>Add <b>Show Notification</b> and pick <b>Contents of URL</b>, so you see what Haul said.</li>
+        </ol>
+        <p class="sub">Now in any app: Share › Send to Haul. Your phone has to be on the same Wi-Fi as the PC, and Haul running.</p>
+      </details>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var key = q.get('k') || '';
+  try { if (key) localStorage.setItem('haulKey', key); else key = localStorage.getItem('haulKey') || ''; } catch (e) {}
+  var $ = function (id) { return document.getElementById(id); };
+  var link = $('link'), go = $('go'), msg = $('msg');
+
+  function show(paired) {
+    $('app').classList.toggle('hide', !paired);
+    $('unpaired').classList.toggle('hide', paired);
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'X-Haul-Key': key }, opts.headers || {});
+    return fetch(path, opts);
+  }
+  function say(text, kind) {
+    msg.textContent = text;
+    msg.className = 'msg ' + (kind || '');
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var WORD = { queued: 'Waiting to start', downloading: 'Downloading', done: 'Done', paused: 'Paused', failed: 'Failed', removed: 'Removed from Haul' };
+
+  function loadRecent() {
+    if (document.hidden) return;
+    api('/recent').then(function (r) { return r.ok ? r.json() : null; }).then(function (list) {
+      if (!list) return;
+      var ul = $('recent');
+      if (!list.length) return;
+      ul.innerHTML = list.map(function (x) {
+        var name = x.name || x.url;
+        var st = WORD[x.state] || x.state;
+        if (x.state === 'downloading') st += ' · ' + x.percent + '%';
+        if (x.state === 'failed' && x.error) st += ': ' + x.error;
+        var bar = x.state === 'downloading' ? '<div class="bar"><i style="width:' + x.percent + '%"></i></div>' : '';
+        return '<li><span class="n">' + esc(name) + '</span><span class="s ' + esc(x.state) + '">' + esc(st) + '</span>' + bar + '</li>';
+      }).join('');
+    }).catch(function () {});
+  }
+
+  function send(text) {
+    text = (text || '').trim();
+    if (!text) { say('Paste a link first.', 'bad'); return; }
+    go.disabled = true;
+    say('Sending…');
+    api('/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: text }) })
+      .then(function (r) {
+        if (r.status === 403) { show(false); throw new Error('not paired'); }
+        return r.json();
+      })
+      .then(function (v) {
+        if (v.ok) { say('Sent: ' + v.name, 'ok'); link.value = ''; }
+        else say(v.error || 'Haul couldn\u2019t add that.', 'bad');
+        loadRecent();
+      })
+      .catch(function (e) { if (e.message !== 'not paired') say('Couldn\u2019t reach Haul. Is the PC on, Haul running, and this phone on the same Wi-Fi?', 'bad'); })
+      .then(function () { go.disabled = false; });
+  }
+
+  go.addEventListener('click', function () { send(link.value); });
+
+  if (!key) { show(false); return; }
+  var m = document.createElement('link');
+  m.rel = 'manifest';
+  m.href = '/manifest.webmanifest?k=' + encodeURIComponent(key);
+  document.head.appendChild(m);
+  $('addr').value = location.origin + '/send?k=' + key + '&url=';
+  $('addr').addEventListener('focus', function () { this.select(); });
+
+  api('/ping').then(function (r) {
+    if (r.status === 403) { show(false); return; }
+    show(true);
+    r.json().then(function (v) { if (v.pc) $('pc').textContent = 'Downloads start on ' + v.pc; }).catch(function () {});
+    loadRecent();
+    setInterval(loadRecent, 4000);
+    // Opened with a link already (?url=…): send it once, then drop it from the address.
+    var shared = q.get('url') || q.get('text');
+    if (shared) {
+      link.value = shared;
+      history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(key));
+      send(shared);
+    }
+  }).catch(function () { show(true); say('Couldn\u2019t reach Haul. Is the PC on, Haul running, and this phone on the same Wi-Fi?', 'bad'); });
+  document.addEventListener('visibilitychange', loadRecent);
+})();
+</script>
+</body>
+</html>

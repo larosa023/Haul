@@ -45,6 +45,8 @@ Haul does what IDM, qBittorrent and a video downloader do, in a single small app
   - **Duplicate protection**: each item is looked at once; a title already downloaded isn't taken again from another feed; **One copy of each episode** keeps the first release (a REPACK or PROPER may replace it once, and a season pack covers its episodes); and a torrent already in Haul is never added twice. Items already in a feed when you add it aren't downloaded by themselves.
   - Per rule: a **category** and **folder**, **debrid** (as in Settings, Always or Never) and **add paused**. Everything else goes through the usual queue, sorting and security scan.
   - A live **preview** shows what a rule matches in your feeds as you type, marked Would download, Duplicate or In Haul, with **Download** for the ones already there.
+- **Channel watch** (**Channels** in the sidebar): follow YouTube channels and playlists, and their new uploads download on their own through yt-dlp. Paste a channel page (`youtube.com/@name`), one of its videos or a playlist. Per channel: quality (or as in Settings), skip Shorts, a folder of its own, and how often to check (15 minutes to a day). Haul reads YouTube's public feeds (no account or API key), falls back to yt-dlp when a feed doesn't answer, waits for premieres and live streams to end, and can also grab the latest few when you follow.
+- **Send from your phone** (**Settings → Phone**): scan a QR code with your iPhone once, then send links (videos, files, magnets) from a page on your phone, or from the Share menu with a Shortcut, and they start downloading on your PC. It works over your own Wi-Fi with no account: off until you turn it on, only devices on your home network with the pairing key get in, and **New code** locks out old phones.
 - **Duplicate warnings** when a link is already downloaded or in your list.
 - **Download tracking styles**: Glow, Classic, Striped, Aurora, Blocks, Minimal or Neon.
 - **Batch downloads**: paste many links, or a pattern like `file[001-100].zip` (also `[a-z]` and steps like `[0-100:5]`).
@@ -144,12 +146,15 @@ src/
   Mini.svelte        the mini window
   routes/Settings.svelte
   routes/Feeds.svelte  RSS feeds and download rules
+  routes/Channels.svelte  YouTube channels whose new uploads download on their own
 src-tauri/src/
   engine.rs          the queue, limits, schedule, seeding rules and finished-download steps
   http.rs ftp.rs     multi-connection, resumable HTTP and FTP downloads (with changed-file checks)
   media.rs tools.rs  video and music through yt-dlp + ffmpeg, which Haul installs and updates
   grab.rs hf.rs      the site grabber, and Hugging Face models
   rss.rs             RSS feeds and auto-download rules (kept in rss.json)
+  channels.rs        channel watch: YouTube channels and playlists (kept in youtube.json)
+  phone.rs phone.html  send from your phone: the pairing page served on your home network
   debrid.rs secret.rs  Real-Debrid, and the encrypted API key
   torrent.rs         the librqbit session (DHT, PEX, encryption, UPnP, NAT-PMP, blocklists, adapter)
   sorter.rs extract/    sorting rules, and zip / 7z / rar / tar extraction

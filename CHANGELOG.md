@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0
+
+**Send links from your phone, and new YouTube uploads that download on their own.**
+
+- **Send from your phone** (Settings › Phone). Turn on **Let my phone send links**, scan the code with your iPhone's Camera, and a Haul page opens on the phone. Paste a link (a video, a file or a magnet), tap **Send to Haul**, and it starts downloading on your PC with your usual settings: videos through the video downloader, magnets as torrents, anything else as a file. The page shows what you sent and how far along it is.
+  - **Add to Home Screen** in Safari gives Haul an icon on your phone.
+  - **From the Share menu**: a short Shortcut (steps on the phone page and in Settings) puts **Send to Haul** in the Share menu of Safari, YouTube and other apps.
+  - Works over your own Wi-Fi, with no account or outside service. It's off until you turn it on; only devices on your home network that have the code's pairing key get in; anything from the internet is refused; a device that keeps trying wrong keys is shut out for a while; and **New code** stops old phones. The first time, Windows may ask whether Haul can use your network: allow **Private networks**.
+- **Channel watch** (new **Channels** page in the sidebar). Follow a YouTube channel or playlist by pasting its link (the channel page, one of its videos, or a playlist), and Haul downloads its new uploads by itself.
+  - Per channel: **quality** (as in Settings, best, 4K down to 480p, or audio only), **skip Shorts** (on by default), **a folder for each channel** inside your Video folder, and how often to check (every hour by default).
+  - When you follow, pick **Only new uploads** or also **the latest 1, 3 or 5**. Each video can also be downloaded by hand from the list, Shorts and older ones included.
+  - Premieres and live streams wait until they've ended, then download. Members-only and private videos are skipped, and a failed one is tried again on the next checks.
+  - Uses YouTube's public feeds, the same machinery as Feeds, so no account or API key is needed; if a feed doesn't answer, Haul asks yt-dlp for the channel's newest videos instead.
+  - **Auto-download** at the top turns it off for every channel at once (they're still checked).
+
 ## 0.17.1
 
 **Lighter and smoother, especially with a long list.** Nothing looks different; measured with 5,000 downloads in the list and 100 torrents seeding:

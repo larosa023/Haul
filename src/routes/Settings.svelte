@@ -5,7 +5,7 @@
   import FileHop from '../lib/components/FileHop.svelte';
   import SettingRow from '../lib/components/SettingRow.svelte';
   import Switch from '../lib/components/Switch.svelte';
-  import { api, isTauri, type Adapter, type DebridService, type DebridState, type MediaOptions, type ProwlarrStatus, type DefenderHealth, type Rule, type Settings } from '../lib/api';
+  import { api, isTauri, type PhoneInfo, type Adapter, type DebridService, type DebridState, type MediaOptions, type ProwlarrStatus, type DefenderHealth, type Rule, type Settings } from '../lib/api';
   import { app, ui, saveSettings, toast, errorText } from '../lib/state.svelte';
   import { THEMES, ACCENT_SWATCHES, cssVars, effectiveTheme, resolveAccent, themeToJson, type ThemeDef } from '../lib/themecore.js';
   import { themes, allThemes, reloadThemes, findTheme } from '../lib/theme.svelte';
@@ -22,6 +22,7 @@
     { id: 'debrid', label: 'Debrid', icon: 'cloud', blurb: 'Real-Debrid, AllDebrid, Premiumize or TorBox' },
     { id: 'search', label: 'Torrent search', icon: 'search', blurb: 'Where Haul searches for torrents' },
     { id: 'browser', label: 'Browser', icon: 'puzzle', blurb: 'Send downloads from Chrome, Edge, Drift or Firefox' },
+    { id: 'phone', label: 'Phone', icon: 'phone', blurb: 'Send links from your iPhone to Haul, over your Wi-Fi' },
     { id: 'import', label: 'Import', icon: 'open', blurb: 'Bring over torrents and downloads from qBittorrent or IDM' },
     { id: 'appearance', label: 'Appearance', icon: 'brush', blurb: 'Themes, accent color and layout' },
     { id: 'about', label: 'About & updates', icon: 'refresh', blurb: 'Version, updates and shortcuts' },
@@ -41,6 +42,37 @@
   $effect(() => {
     if (ui.settingsTab === 'debrid' && isTauri && !rd) void api.debridStatus().then((s) => (rd = s));
   });
+
+  // Phone: the pairing code, and whether Haul is listening (checked while the page is open).
+  let phone: PhoneInfo | null = $state(null);
+  let phoneNew = $state(false);
+  let showShortcut = $state(false);
+  $effect(() => {
+    if (ui.settingsTab !== 'phone' || !isTauri) return;
+    void s.phoneEnabled;
+    void s.phonePort;
+    const load = () => void api.phoneInfo().then((p) => (phone = p)).catch(() => {});
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  });
+  async function newPhoneCode() {
+    if (!phoneNew) {
+      phoneNew = true;
+      return;
+    }
+    phone = await api.phoneNewKey();
+    phoneNew = false;
+    toast('New code made. Scan it again on your phone.', 'success');
+  }
+  async function copyText(t: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(t);
+      toast(`${what} copied`, 'success');
+    } catch {
+      toast("Couldn't copy", 'error');
+    }
+  }
 
   const SERVICES: { id: DebridService; name: string; keyUrl: string; keyPage: string; keyName: string }[] = [
     { id: 'realdebrid', name: 'Real-Debrid', keyUrl: 'https://real-debrid.com/apitoken', keyPage: 'real-debrid.com/apitoken', keyName: 'API private token' },
@@ -911,6 +943,60 @@
         </div>
         <p class="faint small">Downloads now go to Haul. Right-click a link for <strong>Download with Haul</strong>, or a page for <strong>Download video with Haul</strong>; video pages also get a small button. Hold <span class="kbd">Alt</span> while clicking a link to let the browser handle it.</p>
 
+      {:else if section.id === 'phone'}
+        <div class="group">
+          <SettingRow title="Let my phone send links" description="Haul listens on your home network. Only devices on your own Wi-Fi that scanned this code can send; nothing from the internet gets in.">
+            <Switch checked={s.phoneEnabled} label="Let my phone send links" onchange={(v) => set('phoneEnabled', v)} />
+          </SettingRow>
+          {#if s.phoneEnabled}
+            <SettingRow title="Port" description="Change only if another app uses it. Then scan the new code.">
+              <input class="input n" type="number" min="1024" max="65535" value={s.phonePort} onchange={(e) => set('phonePort', num(e, 1024, 65535))} />
+            </SettingRow>
+          {/if}
+        </div>
+        {#if s.phoneEnabled}
+          {#if phone?.error}<p class="warn small">{phone.error}</p>{/if}
+          <div class="group phone">
+            {#if phone?.qr}
+              <div class="qr" aria-label="Pairing code">{@html phone.qr}</div>
+            {:else}
+              <div class="qr empty small muted">{phone ? 'No network connection found' : 'Making the code…'}</div>
+            {/if}
+            <div class="pinfo">
+              <h3 class="flush">Pair your iPhone</h3>
+              <ol>
+                <li>Open the <strong>Camera</strong> on your iPhone, point it at the code and tap the link that shows up. Your phone has to be on the same Wi-Fi as this PC.</li>
+                <li>In Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. Now Haul has an icon on your phone.</li>
+                <li>To send something: copy a link (a video, a file or a magnet), open Haul on your phone, paste it and tap <strong>Send to Haul</strong>. It starts here right away, with your usual settings.</li>
+              </ol>
+              {#if phone?.url}
+                <div class="pathrow">
+                  <span class="mono small ellip" title={phone.url}>{phone.url.replace(/\?k=.*/, '')}</span>
+                  <button class="btn sm ghost" onclick={() => copyText(phone!.url, 'Link')}><Icon name="copy" size={13} />Copy link</button>
+                  <button class="btn sm ghost danger" title="Phones with the old code stop working" onclick={newPhoneCode}><Icon name="refresh" size={13} />{phoneNew ? 'Make a new code?' : 'New code'}</button>
+                </div>
+              {/if}
+            </div>
+          </div>
+          <p class="faint small"><strong>The first time</strong>, Windows may ask whether Haul can use your network. Tick <strong>Private networks</strong> and press <strong>Allow</strong>, or your phone can't reach Haul. The PC has to be on and Haul running (the tray is fine).</p>
+          {#if phone?.others?.length}<p class="faint small">If the phone can't connect, this PC also has {phone.others.map((o) => o.replace(/^http:\/\/|\?k=.*$/g, '')).join(', ')}. Pick the one on the same network as the phone.</p>{/if}
+          <h3>From the Share menu (optional)</h3>
+          <div class="group steps">
+            <p class="small pad-t">A Shortcut adds <strong>Send to Haul</strong> to the Share menu in Safari, YouTube and other apps. The page on your phone has the same steps with a box to copy from, under <strong>Send from the Share menu</strong>.</p>
+            {#if showShortcut && phone?.url}
+              <ol>
+                <li>In the Shortcuts app, tap <strong>+</strong> and name it <strong>Send to Haul</strong>. Under <strong>Details</strong>, turn on <strong>Show in Share Sheet</strong> and let it receive URLs and Text.</li>
+                <li>Add <strong>Get Contents of URL</strong> with this address, then tap <strong>Shortcut Input</strong> so it comes right after:
+                  <span class="pathrow"><span class="mono small ellip">{phone.url.replace('/?k=', '/send?k=')}&amp;url=</span><button class="btn sm ghost" onclick={() => copyText(phone!.url.replace('/?k=', '/send?k=') + '&url=', 'Address')}><Icon name="copy" size={13} />Copy</button></span>
+                </li>
+                <li>Add <strong>Show Notification</strong> with <strong>Contents of URL</strong>, so you see what Haul said.</li>
+              </ol>
+            {:else}
+              <p class="pad-l"><button class="link small" onclick={() => (showShortcut = true)}>Show the steps here</button></p>
+            {/if}
+          </div>
+        {/if}
+
       {:else if section.id === 'import'}
         <div class="group">
           <SettingRow title="qBittorrent" description="Brings over your torrents with their folders, file picks, categories and limits. Files already downloaded are checked, not downloaded again.">
@@ -1063,6 +1149,7 @@
   .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: 12.5px; }
   .bad { display: inline-flex; align-items: center; gap: 6px; color: var(--danger); font-size: 12.5px; }
   .small { font-size: 12.5px; }
+  .warn { color: var(--warn); margin: 0 0 10px; }
   .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font-size: inherit; }
   .link:hover { text-decoration: underline; }
   .grow { flex: 1; }
@@ -1100,6 +1187,15 @@
   .connect p { margin: 0 0 8px; }
   .connect ol { margin: 0 0 12px; padding-left: 20px; line-height: 1.7; }
   .connect .pathrow .input { flex: 1; }
+  .phone { display: flex; gap: 18px; padding: 16px; align-items: flex-start; }
+  .qr { flex: none; width: 184px; height: 184px; border-radius: 10px; overflow: hidden; background: #fff; display: grid; place-items: center; }
+  .qr :global(svg) { width: 100%; height: 100%; display: block; }
+  .qr.empty { background: var(--surface-strong); padding: 12px; text-align: center; }
+  .pinfo { min-width: 0; flex: 1; }
+  .pinfo ol { margin: 8px 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
+  .flush { margin-top: 0; }
+  .ellip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pad-t { padding: 12px 16px 0; margin: 0; }
   .steps ol { margin: 0; padding: 12px 16px 12px 34px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.6; }
   .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
   .theme { display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 8px; border: 2px solid transparent; background: none; cursor: pointer; text-align: left; color: var(--text); }

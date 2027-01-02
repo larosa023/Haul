@@ -33,6 +33,8 @@ mod space;
 mod stream;
 mod verify;
 mod perf;
+mod phone;
+mod channels;
 mod autosort;
 mod library;
 mod search;
@@ -297,6 +299,8 @@ pub fn run() {
             tray::create(&handle)?;
             engine::init(handle.clone());
             tauri::async_runtime::spawn(bridge::serve());
+            tauri::async_runtime::spawn(phone::serve());
+            tauri::async_runtime::spawn(channels::background());
             isle::start();
             tauri::async_runtime::spawn(clipboard::watch());
             tauri::async_runtime::spawn(updater::background());
@@ -327,6 +331,16 @@ pub fn run() {
             commands::jackett_status,
             commands::jackett_open,
             commands::search_add,
+            phone::phone_info,
+            phone::phone_new_key,
+            phone::phone_recent,
+            channels::yt_get,
+            channels::yt_follow,
+            channels::yt_edit,
+            channels::yt_remove,
+            channels::yt_check,
+            channels::yt_download,
+            channels::yt_set_enabled,
             rss::rss_get,
             rss::rss_articles,
             rss::rss_add_feed,

@@ -246,6 +246,9 @@ export interface Settings {
   safetyThreads: number;
   bridgeEnabled: boolean;
   bridgePort: number;
+  phoneEnabled: boolean;
+  phonePort: number;
+  phoneKey: string;
   theme: string;
   accent: string;
   nativeTitleBar: boolean;
@@ -636,7 +639,90 @@ export const api = {
   rssForgetEpisodes: (id: number) => call<RssView>('rss_forget_episodes', { id }),
   rssPreview: (rule: RssRule) => call<RssPreview>('rss_preview', { rule }),
   rssDownload: (feed: number, key: string, rule?: number) => call<number>('rss_download', { feed, key, rule }),
+  phoneInfo: () => call<PhoneInfo>('phone_info'),
+  phoneNewKey: () => call<PhoneInfo>('phone_new_key'),
+  phoneRecent: () => call<PhoneSent[]>('phone_recent'),
+  ytGet: () => call<YtView>('yt_get'),
+  ytFollow: (follow: YtFollow) => call<YtView>('yt_follow', { follow }),
+  ytEdit: (channel: YtChannel) => call<YtView>('yt_edit', { channel }),
+  ytRemove: (id: number) => call<YtView>('yt_remove', { id }),
+  ytCheck: (id?: number) => call<YtView>('yt_check', { id }),
+  ytDownload: (channel: number, video: string) => call<number>('yt_download', { channel, video }),
+  ytSetEnabled: (enabled: boolean) => call<YtView>('yt_set_enabled', { enabled }),
 };
+
+export interface PhoneInfo {
+  enabled: boolean;
+  /** What the QR code holds: the page to open on the phone. */
+  url: string;
+  others: string[];
+  /** The QR code as an SVG. */
+  qr: string;
+  port: number;
+  listening: boolean;
+  error: string;
+}
+
+export interface PhoneSent {
+  at: number;
+  url: string;
+  name: string;
+  item: number;
+  error: string;
+}
+
+export type YtQuality = 'settings' | 'best' | '2160' | '1440' | '1080' | '720' | '480' | 'audio';
+
+export interface YtChannel {
+  id: number;
+  name: string;
+  kind: 'channel' | 'playlist';
+  source: string;
+  enabled: boolean;
+  skipShorts: boolean;
+  quality: YtQuality;
+  ownFolder: boolean;
+  refresh: number;
+  lastCheck: number;
+  lastOk: number;
+  error: string;
+  primed: boolean;
+  downloaded: number;
+  lastDownload: number;
+}
+
+export interface YtChannelView extends YtChannel {
+  page: string;
+  waiting: number;
+}
+
+export interface YtVideo {
+  channel: number;
+  id: string;
+  title: string;
+  url: string;
+  date: number;
+  seen: number;
+  short: boolean;
+  state: '' | 'old' | 'downloaded' | 'skipped' | 'failed' | 'waiting';
+  note: string;
+  item: number;
+  tries: number;
+}
+
+export interface YtView {
+  enabled: boolean;
+  channels: YtChannelView[];
+  videos: YtVideo[];
+}
+
+export interface YtFollow {
+  url: string;
+  latest: number;
+  quality: YtQuality;
+  skipShorts: boolean;
+  ownFolder: boolean;
+}
 
 export interface RssFeed {
   id: number;

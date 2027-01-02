@@ -186,6 +186,7 @@ fn looks_outdated(err: &str) -> bool {
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
+    pub id: String,
     pub url: String,
     pub title: String,
     pub duration: f64,
@@ -209,6 +210,13 @@ pub struct MediaInfo {
     pub subtitles: Vec<String>,
     pub chapters: bool,
     pub is_live: bool,
+    /// yt-dlp's live_status: "not_live", "is_live", "is_upcoming", "was_live", "post_live" ("" = not said).
+    pub live_status: String,
+    /// What the site calls it, e.g. "short" or "livestream" on YouTube ("" = not said).
+    pub media_type: String,
+    /// YouTube: the channel (UC…) it belongs to, or is.
+    pub channel_id: String,
+    pub id: String,
     /// Estimated size per height (bytes), when known.
     pub sizes: HashMap<u32, u64>,
     pub audio_size: u64,
@@ -233,6 +241,10 @@ pub fn parse_info(v: &serde_json::Value, url: &str) -> MediaInfo {
         thumbnail: s(v, "thumbnail"),
         site: s(v, "extractor_key"),
         is_live: v.get("is_live").and_then(|x| x.as_bool()).unwrap_or(false),
+        live_status: s(v, "live_status"),
+        media_type: s(v, "media_type"),
+        channel_id: s(v, "channel_id"),
+        id: s(v, "id"),
         ..Default::default()
     };
     let kind = s(v, "_type");
@@ -248,6 +260,7 @@ pub fn parse_info(v: &serde_json::Value, url: &str) -> MediaInfo {
                     continue;
                 }
                 info.entries.push(Entry {
+                    id: s(e, "id"),
                     url: u,
                     title: { let t = s(e, "title"); if t.is_empty() { s(e, "id") } else { t } },
                     duration: f(e, "duration"),
@@ -305,13 +318,21 @@ pub fn parse_info(v: &serde_json::Value, url: &str) -> MediaInfo {
 
 /// Looks a link up with yt-dlp (single video, or a playlist / channel's list of videos).
 pub async fn inspect(url: &str) -> Result<MediaInfo, String> {
+    inspect_up_to(url, 5000).await
+}
+
+/// Like `inspect`, but a playlist or channel lists only its first `end` videos (newest first
+/// for a channel), which is much quicker.
+pub async fn inspect_up_to(url: &str, end: u32) -> Result<MediaInfo, String> {
     tools::ensure(false).await?;
+    let end = end.max(1).to_string();
+    let end = end.as_str();
     let run = |update_first: bool| async move {
         if update_first {
             let _ = tools::update_ytdlp(true).await;
         }
         let mut c = command(&tools::ytdlp());
-        c.args(base_args()).args(["-J", "--flat-playlist", "--playlist-end", "5000", "--", url]);
+        c.args(base_args()).args(["-J", "--flat-playlist", "--playlist-end", end, "--", url]);
         c.stdout(Stdio::piped()).stderr(Stdio::piped());
         let out = tokio::time::timeout(Duration::from_secs(120), c.output())
             .await
